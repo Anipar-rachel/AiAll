@@ -2,19 +2,24 @@
 
 Claude, Gemini and ChatGPT in one window, powered by your own subscriptions (no API keys).
 
+| AI | Program used | Install |
+|---|---|---|
+| Claude | Claude Code | npm (Node.js) |
+| Gemini | Antigravity CLI (`agy`) | official installer |
+| ChatGPT | Codex CLI | npm (Node.js) |
+
 ## Features
-- Group chats: add any number of AIs to a chat, each with its own model (e.g. Claude Opus + Claude Sonnet + Gemini).
-- Every AI sees the whole conversation and can build on or correct the others.
-- Send to one participant or to everyone at once; "Ask X" button under each reply.
-- Effort level per AI (Claude, ChatGPT and Gemini thinking level).
-- Model lists are fetched online from official sources (Anthropic SDK, Gemini CLI, Codex) and cached.
-- Shared memory that every AI reads in every chat.
-- One-click install and sign-in for each CLI.
+- Group chats: any number of AIs per chat, each with its own model and effort level.
+- Every AI sees the whole conversation; send to one AI or to everyone.
+- Model lists from official sources, grouped into Latest and Older; models outside your plan are greyed out.
+- Plan detection and version checks with one-click updates.
+- Install and sign in from the app, no console windows.
+- Shared memory that every AI reads.
 
 ## Getting started
 1. Install Python 3.10+ (check "Add Python to PATH").
 2. Run `run.bat`, or `build.bat` to get `dist\AIProfile.exe`.
-3. Open **Accounts**: install Node.js if asked, then click **Install** and **Sign in** for each AI.
+3. Open **Accounts** and click **Install** and **Sign in** for each AI.
 
 ## Data
-Chats, memory, settings and the model cache live in `%APPDATA%\AIProfile`.
+Chats, memory, settings and caches live in `%APPDATA%\AIProfile`.
