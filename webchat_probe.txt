@@ -1,0 +1,5 @@
+hwnd=6033254 proc=chrome.exe
+doc=ControlType: DocumentControl    ClassName: WebView    AutomationId: view_1034    Rect: (0,109,1920,1021)[1920x912]    Name:     Handle: 0x0(0)
+win_rect=(-9,-9,1929,1029)[1938x1038]
+composer=None
+page_text_len=0

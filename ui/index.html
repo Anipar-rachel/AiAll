@@ -86,7 +86,7 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
 .who{display:flex;align-items:center;gap:9px;margin-bottom:8px}
 .who b{font-weight:600;font-size:14px}
 .who .tm{margin-left:auto;font-size:12px;color:var(--faint)}
-.tag{font-size:11.5px;padding:1px 8px;border-radius:20px;background:#2f2e2b;color:#bdbcb6;border:1px solid var(--line)}
+.tag{white-space:nowrap;font-size:11.5px;padding:1px 8px;border-radius:20px;background:#2f2e2b;color:#bdbcb6;border:1px solid var(--line)}
 .md{font-size:15px;line-height:1.7;word-wrap:break-word;padding-left:35px}
 .md p{margin:0 0 12px}.md>*:last-child{margin-bottom:0}
 .md ul,.md ol{margin:0 0 12px;padding-left:22px}.md li{margin:4px 0}
@@ -189,6 +189,28 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
 .prow select.md2{flex:1}.prow select.ef{flex:0 0 150px}
 .noparts{color:var(--muted);text-align:center;padding:18px;border:1px dashed var(--line);border-radius:12px;margin-bottom:8px}
 .mstat{font-size:12.5px;color:var(--faint);display:flex;align-items:center;gap:8px;margin-top:8px}
+#dlg{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:50}
+#dlg.show{display:flex}
+#dlg .box{width:min(420px,90vw);padding:20px 22px 16px}
+#dlg h3{margin:0 0 8px;font-size:16px;font-weight:600}#dlg p{margin:0;color:var(--muted);font-size:13.5px}
+#dlg input{width:100%;background:#1f1f1d;border:1px solid var(--line);border-radius:10px;padding:9px 12px;outline:0;margin-top:10px}
+.btn.danger{background:#b4473a;color:#fff}.btn.danger:hover{background:#c85646}
+.manual-box{margin-left:35px;border:1px dashed #57564f;border-radius:12px;padding:12px 14px;background:#2a2a27}
+.manual-box .row{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:13.5px;color:#d6d5d0}
+.manual-box .n{width:20px;height:20px;border-radius:50%;background:#45443f;display:grid;place-items:center;font-size:12px;flex:none}
+.manual-box textarea{width:100%;min-height:90px;background:#1f1f1d;border:1px solid var(--line);border-radius:10px;padding:9px 12px;outline:0;resize:vertical;font:14px/1.5 var(--font)}
+.manual-box .foot{margin-top:8px}
+.warnline{font-size:12.5px;color:#e8c27a;margin-top:6px}
+.ver{padding:6px 14px 10px;font-size:11.5px;color:var(--faint);display:flex;align-items:center;gap:6px}
+.ver button{font-size:11.5px;color:#8ab4ff;padding:0}
+.prow.bad{border-color:#6b3a33;background:#2f2321}
+.badline{font-size:12px;color:#f1b3a9;margin:-4px 0 8px 12px}
+#menu .mi.bad .s{color:#f1a093}
+.webbtn{width:auto!important;padding:0 10px;gap:6px;display:flex!important;font-size:13px}
+.webbtn::after{content:"Web chat"}
+#dlg .box.wide{width:min(520px,92vw)}
+.warnbox{display:flex;gap:10px;background:#33291f;border:1px solid #5e4a2e;border-radius:12px;padding:10px 12px;margin-top:12px;color:#ecd2a2;font-size:13px}
+.warnbox svg{color:#e8b25a;margin-top:2px}
 #toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:#3a3a37;border:1px solid var(--line2);padding:10px 18px;border-radius:12px;display:none;z-index:40;box-shadow:0 8px 24px #0006;font-size:13.5px}
 </style>
 </head>
@@ -202,6 +224,7 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
   <div class="sect"><span>Recents</span><button class="ib" title="New chat" onclick="newChat()" data-i="plus" data-s="16"></button></div>
   <div id="chatList"></div>
   <div id="acct" onclick="openAccounts()" title="Accounts"></div>
+  <div class="ver" id="ver"></div>
 </aside>
 
 <main>
@@ -219,6 +242,7 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
         <textarea id="input" rows="1" placeholder="Message your AIs…"></textarea>
         <div class="crow">
           <button class="ib" title="Participants" onclick="openParticipants()" data-i="plus" data-s="16"></button>
+          <button class="ib webbtn" title="Send this message to a chat website (manual)" onclick="webMenu(event)" data-i="globe" data-s="16"></button>
           <div class="sp"></div>
           <button id="pick" onclick="toggleMenu(event)"></button>
           <button id="send" onclick="send()" title="Send (Enter)" data-i="up" data-s="18"></button>
@@ -238,11 +262,14 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
 <div id="menu"></div>
 <div id="ov" onclick="if(event.target===this)closeModal()"><div class="box" id="box"></div></div>
 <div id="toast"></div>
+<div id="dlg"><div class="box" id="dlgbox"></div></div>
 
 <script>
 /* ---------- icons ---------- */
 const ICONS={
  plus:'<path d="M12 5v14M5 12h14"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/>',
+ warn:'<path d="M12 4 2.5 20h19L12 4Z"/><path d="M12 10v4M12 17.5v.01"/>',
  panel:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
  memory:'<path d="M12 3a6 6 0 0 0-6 6c0 2.2 1.2 3.6 2.2 4.7.6.7.8 1.3.8 2.3h6c0-1 .2-1.6.8-2.3 1-1.1 2.2-2.5 2.2-4.7a6 6 0 0 0-6-6Z"/><path d="M9.5 19h5M10.5 21.5h3"/>',
  users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.4-3.4 2.9-5.6 6-5.6s5.6 2.2 6 5.6"/><path d="M16 4.6a3.2 3.2 0 0 1 0 6.3M18 14.8c1.7.8 2.8 2.6 3 5.2"/>',
@@ -290,10 +317,13 @@ async function init(){
   draft=S.settings.last_participants||[{id:'p1',provider:'claude',model:'',effort:'',label:'Claude'}];
   const h=new Date().getHours();
   $('greet').textContent=h<5?'Good night':h<12?'Good morning':h<18?'Good afternoon':'Good evening';
-  renderSide();showDraft();
+  renderSide();showDraft();renderVer();
   const pv=S.providers;if(!['claude','gemini','chatgpt'].some(k=>pv[k]?.logged))openAccounts();
 }
-window.onStatus=async()=>{S.providers=await api().providers();S.models=await api().models(false);renderSide();if($('cards'))renderCards();if($('prows'))renderPartEditor()};
+window.onStatus=async()=>{S.providers=await api().providers();S.models=await api().models(false);try{S.app=await api().app_info();renderVer()}catch(e){};renderHeader();renderSide();if($('cards'))renderCards();if($('prows'))renderPartEditor()};
+
+function renderVer(){const a=S.app||{};$('ver').innerHTML=`AI Profile v${esc(a.version||S.version||'')}${a.update?` · <button onclick="api().open_repo()">v${esc(a.latest)} available</button>`:''}`}
+const unavailable=p=>{const m=modelOf(p);return !!(m&&m.available===false)};
 
 /* ---------- markdown ---------- */
 function inline(s){
@@ -341,14 +371,14 @@ function renderSide(){
     d.querySelector('.t').textContent=c.title;d.onclick=()=>openChat(c.id);
     const [rn,dl]=d.querySelectorAll('.acts2 button');
     rn.onclick=e=>{e.stopPropagation();renameChat(c.id,c.title)};
-    dl.onclick=async e=>{e.stopPropagation();if(confirm('Delete chat "'+c.title+'"?')){await api().delete_chat(c.id);if(cur===c.id)showDraft();refreshChats()}};
+    dl.onclick=async e=>{e.stopPropagation();if(await askConfirm('Delete chat?',`"${c.title}" will be deleted for good.`)){await api().delete_chat(c.id);if(cur===c.id)showDraft();refreshChats()}};
     cl.appendChild(d);
   }
   $('acct').innerHTML=['claude','gemini','chatgpt'].map(k=>{const p=S.providers[k]||{};const run=p.job&&p.job.state==='running';
     return `<span class="pill"><span class="dot ${run?'run':p.logged?'on':p.installed?'half':''}"></span>${NAME[k]}</span>`}).join('');
 }
 async function refreshChats(){S.chats=await api().chats();renderSide();const c=S.chats.find(x=>x.id===cur);if(c&&chat){chat.title=c.title;$('chatTitle').textContent=c.title}}
-async function renameChat(id,old){const t=prompt('Chat name',old);if(t){await api().rename_chat(id,t);refreshChats()}}
+async function renameChat(id,old){const t=await askText('Rename chat',old);if(t){await api().rename_chat(id,t);refreshChats()}}
 function renameCurrent(){if(chat)renameChat(chat.id,chat.title)}
 
 /* ---------- chat ---------- */
@@ -368,11 +398,16 @@ function msgEl(m){
   d.className='msg ai';
   const others=parts().filter(p=>p.id!==m.pid).slice(0,3);
   const body=m.error?`<div class="err-box"><div class="md">${md(m.text)}</div></div>`:`<div class="md">${md(m.text)}</div>`;
-  d.innerHTML=`<div class="who">${av(m.provider)}<b>${esc(m.label||NAME[m.provider]||'AI')}</b>${m.effort?`<span class="tag">${effName(m.effort)}</span>`:''}<span class="tm">${m.t?m.t.slice(11):''}</span></div>${body}
+  d.innerHTML=`<div class="who">${av(m.provider)}<b>${esc(m.label||NAME[m.provider]||'AI')}</b>${m.effort?`<span class="tag">${effName(m.effort)}</span>`:''}${m.manual?'<span class="tag">Web</span>':''}${m.served?servedTag(m):''}<span class="tm">${m.t?m.t.slice(11):''}</span></div>${body}
   <div class="bar"><button data-a="copy">${I('copy',14)}Copy</button>${others.map(p=>`<button data-a="ask" data-p="${esc(p.id)}">${I('reply',14)}Ask ${esc(p.label)}</button>`).join('')}</div>`;
   d.querySelector('[data-a=copy]').onclick=()=>copy(m.text);
   d.querySelectorAll('[data-a=ask]').forEach(b=>b.onclick=()=>{setTarget(b.dataset.p);suggest(`What do you think about ${m.label}'s answer above? Do you agree? Improve or correct it.`)});
   return d;
+}
+function servedTag(m){
+  const req=m.model||'',sv=m.served,match=!req||['opus','sonnet','haiku'].includes(req)||sv===req||sv.startsWith(req+'-')||req.startsWith(sv);
+  const src={claude:'Claude Code',chatgpt:'Codex session log',gemini:'Antigravity (no fallback in headless mode)'}[m.provider]||'CLI';
+  return `<span class="tag" style="${match?'color:#9fdcb0;border-color:#3e5a46;background:#26332b':'color:#f0b59c;border-color:#5e4a2e;background:#33291f'}" title="Model that actually ran, reported by ${src}">${match?'✓':'≠'} ${esc(sv)}</span>`;
 }
 function pendEl(p){const d=document.createElement('div');d.className='msg ai';d.dataset.pending=p.id;
   d.innerHTML=`<div class="who">${av(p.provider)}<b>${esc(p.label)}</b><span class="tm">thinking…</span></div><div class="typing"><i></i><i></i><i></i></div>`;return d}
@@ -381,6 +416,7 @@ function renderMsgs(){
   $('body').classList.toggle('empty',!cur);
   (chat?.messages||[]).forEach(m=>box.appendChild(msgEl(m)));
   (pending[cur]||new Set()).forEach(id=>{const p=partById(id);if(p)box.appendChild(pendEl(p))});
+  Object.entries(manualP[cur]||{}).forEach(([id,v])=>{const p=(v&&v.part)||partById(id),pr=(v&&v.prompt)||v;if(p)box.appendChild(manualEl(p,pr))});
   scrollDown();
 }
 function scrollDown(){const s=$('scroll');requestAnimationFrame(()=>s.scrollTop=s.scrollHeight)}
@@ -388,22 +424,52 @@ function scrollDown(){const s=$('scroll');requestAnimationFrame(()=>s.scrollTop=
 async function send(){
   const text=input.value.trim();if(!text)return;
   const ps=parts();if(!ps.length){openParticipants();return}
-  const tg=target==='all'?ps:ps.filter(p=>p.id===target);
-  const bad=tg.filter(p=>!S.providers[p.provider]?.logged);
-  if(bad.length===tg.length){toast('Sign in first: '+[...new Set(bad.map(p=>NAME[p.provider]))].join(', '));openAccounts();return}
+  let tg=target==='all'?ps:ps.filter(p=>p.id===target);
+  const na=tg.filter(unavailable);
+  if(na.length===tg.length){toast(`${na.map(p=>p.label).join(', ')}: not in your plan. Change the model.`);openParticipants();return}
+  if(na.length)toast(`Skipped (not in your plan): ${na.map(p=>p.label).join(', ')}`);
+  tg=tg.filter(p=>!unavailable(p));
+  const bad=tg.filter(p=>p.model!=='web'&&!S.providers[p.provider]?.logged);
+  if(bad.length&&bad.length===tg.length){toast('Sign in first: '+[...new Set(bad.map(p=>NAME[p.provider]))].join(', '));openAccounts();return}
   input.value='';grow();
   const r=await api().send(cur,text,target,draft);
+  if(r.blocked){toast('That model is not in your plan. Change it in Participants.');input.value=text;grow();return}
   if(cur!==r.id){cur=r.id;chat={id:r.id,title:r.title,participants:r.participants,messages:[]};$('chatTitle').textContent=r.title;renderHeader()}
   chat.messages.push({role:'user',text,t:''});
   pending[r.id]=new Set([...(pending[r.id]||[]),...r.targets]);
+  manualP[r.id]={...(manualP[r.id]||{}),...(r.manual||{})};
   renderMsgs();refreshChats();
 }
+let manualP={};
+const SITE={claude:'claude.ai',gemini:'gemini.google.com',chatgpt:'chatgpt.com'};
+function manualEl(p,prompt){
+  const d=document.createElement('div');d.className='msg ai';d.dataset.manual=p.id;
+  d.innerHTML=`<div class="who">${av(p.provider)}<b>${esc(p.label)}</b><span class="tag">Web</span></div>
+  <div class="manual-box">
+    <div class="row"><span class="spin"></span><span style="flex:1"><b>The prompt is copied and ${esc(p.siteName||SITE[p.provider])} is open.</b><br>
+      There: press <b>Ctrl+V</b> and <b>Enter</b>. When the answer is ready, click its <b>Copy</b> button — it will appear here by itself.</span></div>
+    <div class="foot" style="margin-top:4px"><button class="btn ghost" data-a="again">${I('refresh',14)}Copy &amp; open again</button><button class="btn ghost" data-a="hand">Paste by hand</button><div class="sp"></div><button class="btn ghost" data-a="skip">Skip</button></div>
+    <div data-hand style="display:none;margin-top:10px"><textarea placeholder="Paste the answer…"></textarea>
+      <div class="foot"><div class="sp"></div><button class="btn pri" data-a="add">Add answer</button></div></div>
+  </div>`;
+  const go=()=>api().ask_web(cur,p.id,prompt,p).then(r=>{if(r&&r.watch===false)toast('Could not use the clipboard: paste the answer by hand')});
+  d.querySelector('[data-a=again]').onclick=go;
+  d.querySelector('[data-a=hand]').onclick=()=>{const h=d.querySelector('[data-hand]');h.style.display=h.style.display==='none'?'block':'none'};
+  d.querySelector('[data-a=skip]').onclick=()=>{api().stop_web();delete manualP[cur][p.id];d.remove()};
+  d.querySelector('[data-a=add]').onclick=async()=>{const t=d.querySelector('textarea').value;if(!t.trim()){toast('Paste the answer first');return}
+    api().stop_web();const m=await api().add_manual_reply(cur,p.id,t);if(!m)return;window.onReply(cur,m)};
+  if(!startedManual.has(cur+p.id)&&!document.querySelector('[data-manual].auto')){startedManual.add(cur+p.id);d.classList.add('auto');setTimeout(go,150)}
+  return d;
+}
+const startedManual=new Set();
+
 window.onReply=(cid,m)=>{
-  pending[cid]?.delete(m.pid);
+  pending[cid]?.delete(m.pid);if(manualP[cid])delete manualP[cid][m.pid];
   if(cid===cur&&chat){
     chat.messages.push(m);const box=$('messages');
     box.querySelector(`[data-pending="${m.pid}"]`)?.remove();
-    const first=box.querySelector('[data-pending]');
+    box.querySelector(`[data-manual="${m.pid}"]`)?.remove();
+    const first=box.querySelector('[data-pending],[data-manual]');
     first?box.insertBefore(msgEl(m),first):box.appendChild(msgEl(m));
     scrollDown();
   }else toast(`${m.label} replied in another chat`);
@@ -426,14 +492,14 @@ function toggleMenu(e){
   e&&e.stopPropagation();const m=$('menu');
   if(m.style.display==='block'&&e&&e.type==='click'&&e.currentTarget===$('pick')){m.style.display='none';return}
   const ps=parts();
-  let h=ps.map(p=>{const st=S.providers[p.provider]||{};const s=st.logged?(st.plan||'Connected'):st.installed?'Sign-in needed':'Not installed';
-    return `<button class="mi" data-k="${esc(p.id)}">${av(p.provider)}<span><div>${esc(p.label)}</div><div class="s">${esc(s)}</div></span>${p.id===target?`<span class="ck">${I('check',16)}</span>`:''}</button>`}).join('');
+  let h=ps.map(p=>{const st=S.providers[p.provider]||{};const bad=unavailable(p);const s=bad?'Not in your plan · change model':p.model==='web'?'Manual · '+SITE[p.provider]:st.logged?(st.plan||'Connected'):st.installed?'Sign-in needed':'Not installed';
+    return `<button class="mi ${bad?'bad':''}" data-k="${esc(p.id)}">${av(p.provider)}<span><div>${esc(p.label)}</div><div class="s">${esc(s)}</div></span>${p.id===target?`<span class="ck">${I('check',16)}</span>`:''}</button>`}).join('');
   if(ps.length>1)h+=`<button class="mi" data-k="all">${av('all')}<span><div>Everyone</div><div class="s">All ${ps.length} AIs answer</div></span>${target==='all'?`<span class="ck">${I('check',16)}</span>`:''}</button>`;
   const tp=target==='all'?null:partById(target);
   if(tp){const lv=effortLevels(tp);
     h+=`<div class="sep"></div><div class="effh">Effort · ${esc(tp.label)}</div>`+(lv.length
       ?`<div class="effrow">${['',...lv].map(x=>`<button class="ech ${(tp.effort||'')===x?'on':''}" data-e="${x}">${effName(x)}</button>`).join('')}</div>`
-      :`<div class="note">This model has no effort setting.</div>`)}
+      :`<div class="note">${tp.model==='web'?'Effort is chosen on the website.':'No effort levels available for this model.'}</div>`)}
   else if(ps.length>1)h+=`<div class="sep"></div><div class="note">Pick one AI above to change its effort level.</div>`;
   h+=`<div class="sep"></div><button class="mi" data-k="edit"><span class="av" style="background:#45443f">${I('plus',15)}</span><span><div>Edit participants…</div><div class="s">Add AIs, choose models</div></span></button>`;
   m.innerHTML=h;
@@ -444,24 +510,60 @@ function toggleMenu(e){
   m.style.left=Math.max(8,r.right-m.offsetWidth)+'px';m.style.top=Math.max(8,r.top-m.offsetHeight-8)+'px';
 }
 $('menu').addEventListener('click',e=>e.stopPropagation());
+$('dlg').addEventListener('click',e=>e.stopPropagation());
 document.addEventListener('click',()=>$('menu').style.display='none');
+
+/* ---------- separate Web chat button ---------- */
+async function webMenu(e){
+  e.stopPropagation();const btn=e.currentTarget;
+  if(!input.value.trim()){toast('Type a message first');input.focus();return}
+  if(!S.settings.web_warned){
+    const ok=await dialog(`<h3>Web chat (manual)</h3>
+      <p>AI Profile copies your message with the chat history and opens the chat website. You paste it there (Ctrl+V, Enter), then click <b>Copy</b> under the answer — it appears here by itself.</p>
+      <div class="warnbox">${I('warn',18)}<div>The app never types into or reads these websites. Don't add tools that do it automatically (auto-typing, scripts, bots): that breaks the services' terms, and accounts get blocked — free accounts too.</div></div>
+      <div class="foot"><div class="sp"></div><button class="btn" data-no>Cancel</button><button class="btn pri" data-ok>I understand</button></div>`,()=>true);
+    if(!ok)return;
+    S.settings.web_warned=true;api().save_settings({web_warned:true});
+  }
+  const sites=await api().web_sites(),m=$('menu');
+  m.innerHTML=`<div class="effh">Send this message on a website</div>`+sites.map(x=>`<button class="mi" data-k="${esc(x.id)}">${av(COL[x.provider]?x.provider:'all')}<span><div>${esc(x.name||x.id)}</div><div class="s">${esc((x.url||'').replace(/^https?:\/\//,'').replace(/\/$/,''))}</div></span></button>`).join('')
+    +`<div class="sep"></div><div class="note">Sites are listed in webchat_sites.json next to the app.</div>`;
+  m.querySelectorAll('.mi').forEach(b=>b.onclick=()=>{m.style.display='none';webSend(sites.find(x=>x.id===b.dataset.k))});
+  m.style.display='block';
+  const r=btn.getBoundingClientRect();
+  m.style.left=r.left+'px';m.style.top=Math.max(8,r.top-m.offsetHeight-8)+'px';
+}
+async function webSend(site){
+  const text=input.value.trim();if(!text)return;
+  input.value='';grow();
+  const r=await api().web_send(cur,text,site.id,draft);
+  if(!r||r.ok===false){toast('Unknown site');return}
+  if(cur!==r.id){cur=r.id;chat={id:r.id,title:r.title,participants:r.participants,messages:[]};$('chatTitle').textContent=r.title;renderHeader()}
+  chat.messages.push({role:'user',text,t:''});
+  const part={...r.part,siteName:(site.url||'').replace(/^https?:\/\//,'').split('/')[0]};
+  startedManual.delete(cur+part.id);
+  manualP[cur]={...(manualP[cur]||{}),[part.id]:{prompt:r.prompt,part}};
+  renderMsgs();refreshChats();
+}
 
 /* ---------- participants ---------- */
 function modelList(k){return (S.models.models||{})[k]||[{id:'',name:'Default',group:'alias'}]}
 function modelOf(p){return modelList(p.provider).find(m=>m.id===p.model)}
 function modelName(k,id){return (modelList(k).find(m=>m.id===id)||{name:id||'Default'}).name}
 function effortLevels(p){
-  const m=modelOf(p);
-  if(m&&m.efforts&&m.efforts.length)return m.efforts;
-  if(p.provider==='claude')return/haiku/.test(p.model)?[]:['low','medium','high','xhigh','max'];
-  if(p.provider==='chatgpt')return['low','medium','high','xhigh'];
-  if(p.provider==='gemini')return['low','medium','high'];
-  return[];
+  if(p.model==='web')return[];
+  const m=modelOf(p);let lv;
+  if(m&&m.efforts)lv=m.efforts;
+  else if(p.provider==='claude')lv=/haiku/.test(p.model)?[]:['low','medium','high','xhigh','max'];
+  else if(p.provider==='chatgpt')lv=['low','medium','high','xhigh'];
+  else lv=[];
+  const na=(m&&m.effort_na)||[];
+  return lv.filter(e=>!na.includes(e));
 }
 function fixEffort(p){if(p.effort&&!effortLevels(p).includes(p.effort))p.effort=''}
 async function persistParts(){const c=await api().set_participants(cur,parts());if(c)chat=c}
 function relabel(list){
-  const base=list.map(p=>p.model?`${NAME[p.provider]} · ${modelName(p.provider,p.model)}`:NAME[p.provider]);
+  const base=list.map(p=>p.model==='web'?`${NAME[p.provider]} (web)`:p.model?`${NAME[p.provider]} · ${modelName(p.provider,p.model)}`:NAME[p.provider]);
   const cnt={},seen={};base.forEach(b=>cnt[b]=(cnt[b]||0)+1);
   list.forEach((p,i)=>{const b=base[i];seen[b]=(seen[b]||0)+1;p.label=cnt[b]>1?`${b} #${seen[b]}`:b});
   return list;
@@ -474,33 +576,36 @@ function openParticipants(){
   renderPartEditor();
 }
 function optionsFor(p){
-  const lst=modelList(p.provider),grp={alias:[],latest:[],older:[]};
-  lst.forEach(m=>(grp[m.group]||grp.latest).push(m));
+  const lst=modelList(p.provider),grp={alias:[],latest:[],older:[],web:[]};
+  lst.filter(m=>m.available!==false||m.id===p.model).forEach(m=>(grp[m.group]||grp.latest).push(m));
   const opt=m=>{const na=m.available===false;return `<option value="${esc(m.id)}" ${m.id===p.model?'selected':''} ${na&&m.id!==p.model?'disabled':''} title="${esc((m.id||'')+(m.desc?' — '+m.desc:''))}">${esc(m.name)}${na?' — not in your plan':''}</option>`};
   let h=grp.alias.map(opt).join('');
-  if(grp.latest.length)h+=`<optgroup label="Latest">${grp.latest.map(opt).join('')}</optgroup>`;
+  if(grp.latest.length)h+=`<optgroup label="${p.provider==='chatgpt'?'Latest Codex models':'Latest'}">${grp.latest.map(opt).join('')}</optgroup>`;
   if(grp.older.length)h+=`<optgroup label="Older models">${grp.older.map(opt).join('')}</optgroup>`;
+  if(grp.web.length)h+=`<optgroup label="Any plan, including free">${grp.web.map(opt).join('')}</optgroup>`;
   if(p.model&&!lst.some(m=>m.id===p.model))h+=`<option value="${esc(p.model)}" selected>${esc(p.model)}</option>`;
   return h;
 }
 function renderPartEditor(){
   $('addrow').innerHTML=['claude','gemini','chatgpt'].map(k=>{const n=editParts.filter(p=>p.provider===k).length;
     return `<button class="addbtn" onclick="addPart('${k}')">${av(k)}${I('plus',13)} ${NAME[k]}${n?`<span class="cnt">${n}</span>`:''}</button>`}).join('');
-  $('prows').innerHTML=editParts.length?editParts.map((p,i)=>{const lv=effortLevels(p);return `<div class="prow">${av(p.provider)}<span class="nm">${NAME[p.provider]}</span>
+  $('prows').innerHTML=editParts.length?editParts.map((p,i)=>{const lv=effortLevels(p),bad=unavailable(p);return `<div class="prow ${bad?'bad':''}">${av(p.provider)}<span class="nm">${NAME[p.provider]}</span>
     <select class="md2" onchange="editParts[${i}].model=this.value;fixEffort(editParts[${i}]);renderPartEditor()">${optionsFor(p)}</select>
     ${lv.length?`<select class="ef" title="Effort level" onchange="editParts[${i}].effort=this.value">${['',...lv].map(x=>`<option value="${x}" ${(p.effort||'')===x?'selected':''}>${x?effName(x)+' effort':'Default effort'}</option>`).join('')}</select>`
-      :`<select class="ef" disabled><option>No effort setting</option></select>`}
-    <button class="ib" title="Remove" onclick="editParts.splice(${i},1);renderPartEditor()">${I('x',16)}</button></div>`}).join('')
+      :`<select class="ef" disabled><option>${p.model==='web'?'Set on the website':'No effort setting'}</option></select>`}
+    <button class="ib" title="Remove" onclick="editParts.splice(${i},1);renderPartEditor()">${I('x',16)}</button></div>${bad?`<div class="badline">${esc(modelName(p.provider,p.model))} is not in your plan. Pick another model.</div>`:''}`}).join('')
     :'<div class="noparts">Nobody here yet. Add at least one AI above.</div>';
   const mm=S.models,t=mm.updated?new Date(mm.updated*1000).toLocaleString():'never';
   const g=S.providers.gemini||{};
-  $('mstat').innerHTML=`<span>Model lists from official sources, updated ${t}.${g.logged?'':' Sign in to Gemini to load its models.'}</span><button class="link" onclick="reloadModels()">Refresh</button>`;
+  const hasGpt=editParts.some(p=>p.provider==='chatgpt');
+  $('mstat').innerHTML=`<span>Model lists from official sources, updated ${t}.${g.logged?'':' Sign in to Gemini to load its models.'}${hasGpt?' ChatGPT runs through Codex, so you see Codex models (Astra, Sol, Terra, Luna) that your ChatGPT plan includes; chatgpt.com shows its own, shorter list.':''}</span><button class="link" onclick="reloadModels()">Refresh</button>`;
 }
 function addPart(k){editParts.push({id:'p'+Math.random().toString(36).slice(2,8),provider:k,model:'',effort:''});renderPartEditor()}
 function presetAll(){editParts=['claude','gemini','chatgpt'].map(k=>({id:'p'+Math.random().toString(36).slice(2,8),provider:k,model:'',effort:''}));renderPartEditor()}
 async function reloadModels(){toast('Loading model lists…');S.models=await api().models(true);if($('prows'))renderPartEditor();toast('Model lists updated')}
 async function saveParticipants(){
   if(!editParts.length){toast('Add at least one AI');return}
+  if(editParts.some(unavailable)){toast('Some models are not in your plan. Pick other ones.');return}
   relabel(editParts);
   const c=await api().set_participants(cur,editParts);
   if(c)chat=c;else draft=editParts;
@@ -533,12 +638,14 @@ function renderCards(){
     else if(!p.logged)btn=`<button class="btn pri" onclick="act('login','${k}')">Sign in</button>`;
     else btn=`<button class="btn ghost" onclick="act('login','${k}')">Switch account</button>`;
     if(p.update&&!run)btn+=`<button class="btn" onclick="act('update','${k}')">${I('refresh',14)}Update to ${esc(p.latest)}</button>`;
-    if(k==='claude'&&p.logged&&!run)btn+=`<button class="link" onclick="act('check','${k}')">Check which models my plan allows</button>`;
+    if((k==='claude'||k==='chatgpt')&&p.logged&&!run)btn+=`<button class="link" onclick="act('check','${k}')">Check models &amp; effort levels</button>`;
     const jobTxt=j?(run?`<span class="spin"></span>${esc(j.kind==='login'?'Finish signing in in your browser… ':'')}${esc(j.msg||'')}`:j.state==='error'?esc(j.msg):j.kind==='check'?esc(j.msg):''):'';
     h+=`<div class="card">${av(k,'lg')}<div class="info">
       <div class="nm">${NAME[k]}<small>via ${esc(p.tool||'')}${p.version?' '+esc(p.version):''}</small></div>
       <div class="st"><span class="dot ${run?'run':st[0]}"></span>${st[1]}${p.plan&&p.logged?`<span class="badge">${esc(p.plan)}</span>`:''}${p.installed&&p.version&&!p.update&&p.latest?'<span class="badge g">Up to date</span>':''}</div>
       ${jobTxt?`<div class="job ${j.state==='error'?'err':''}">${jobTxt}</div>`:''}
+      ${p.limited&&k==='claude'?'<div class="warnline">Free plan: Claude Code needs Pro or Max. Use the "Web chat (manual)" model for Claude.</div>':''}
+      ${p.limited&&k==='chatgpt'?'<div class="warnline">Free plan: only some models work in Codex; others are greyed out. "Web chat (manual)" works with everything.</div>':''}
       ${k==='gemini'&&!p.installed?'<div class="job" style="color:var(--faint)">Google moved subscription access from Gemini CLI to Antigravity CLI.</div>':''}
       </div><div class="btns">${btn}</div></div>`;
   }
@@ -563,9 +670,23 @@ async function openSettings(){
   modal(`<div class="mh"><div><h2>Settings</h2><p class="sub">AI Profile ${esc(S.version||'')}. Models and effort are set per AI in each chat.</p></div><button class="ib" onclick="closeModal()">${I('x')}</button></div>
   <div class="field"><label>How many recent messages the AIs see</label><input id="hl" type="number" min="2" max="200" value="${s.history_limit}"></div>
   <div class="field"><label>Answer timeout, seconds</label><input id="to" type="number" min="30" max="3600" value="${s.timeout}"></div>
-  <div class="foot"><button class="btn ghost" onclick="api().open_folder()">Data folder</button><button class="btn ghost" onclick="reloadModels()">${I('refresh',15)}Refresh model lists</button><div class="sp"></div><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="saveSettings()">Save</button></div>`);
+  <div class="foot"><button class="btn ghost" onclick="api().open_folder()">Data folder</button><button class="btn ghost" onclick="api().reset_access().then(()=>window.onStatus()).then(()=>toast('Model checks cleared'))">Reset model checks</button><button class="btn ghost" onclick="reloadModels()">${I('refresh',15)}Refresh model lists</button><div class="sp"></div><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="saveSettings()">Save</button></div>`);
 }
 async function saveSettings(){await api().save_settings({history_limit:+$('hl').value||30,timeout:+$('to').value||600});closeModal();toast('Saved')}
+
+/* ---------- dialogs (instead of browser confirm/prompt) ---------- */
+function dialog(html,onOk){
+  $('dlgbox').innerHTML=html;$('dlg').classList.add('show');
+  return new Promise(res=>{
+    const done=v=>{$('dlg').classList.remove('show');res(v)};
+    $('dlgbox').querySelector('[data-ok]').onclick=()=>done(onOk());
+    $('dlgbox').querySelector('[data-no]').onclick=()=>done(null);
+    const inp=$('dlgbox').querySelector('input');
+    if(inp){inp.focus();inp.select();inp.onkeydown=e=>{if(e.key==='Enter')done(onOk());if(e.key==='Escape')done(null)}}
+  });
+}
+const askConfirm=(title,text,ok='Delete')=>dialog(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="foot"><div class="sp"></div><button class="btn" data-no>Cancel</button><button class="btn danger" data-ok>${esc(ok)}</button></div>`,()=>true);
+const askText=(title,val)=>dialog(`<h3>${esc(title)}</h3><input value="${esc(val)}"><div class="foot"><div class="sp"></div><button class="btn" data-no>Cancel</button><button class="btn pri" data-ok>Save</button></div>`,()=>$('dlgbox').querySelector('input').value.trim()||null);
 
 /* ---------- utils ---------- */
 function copy(t){

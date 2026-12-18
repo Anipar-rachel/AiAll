@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.10.0
+- New "Web chat" button next to the message box: sends the current message (with the chat history) to any chat website from `webchat_sites.json`, with a one-time warning about account blocks. Same flow as the Claude web participant: the app copies the prompt and opens the site, you paste it, and the answer you copy there appears in the chat.
+- Web chat code moved to `webchat.py` (clipboard, site list, answer watcher) and the site list to `webchat_sites.json`, both easy to edit. `build.bat` puts an editable copy of the JSON next to `AIProfile.exe`.
+- ChatGPT model list is labelled as Codex models, with a note that chatgpt.com shows a different list.
+
+## 0.9.0
+- Models that are not in your plan are hidden from the model list and can't be sent to: "Everyone" skips them, a single target is blocked with a message, and the Participants window marks them in red.
+- Only one copy of the app runs: starting it again brings the open window to the front.
+- App version is shown in the window title and the sidebar; a newer version on GitHub (Anipar-rachel/AiAll) is announced there.
+
+## 0.8.0
+- Claude models are tested automatically once per plan (one tiny request per model); models the plan doesn't include, such as ones that need usage credits, are greyed out.
+- "Requires usage credits" errors are recognised as "not in your plan".
+- Every answer shows the model that actually ran, as reported by the CLI: Claude Code JSON output, the Codex session log, or the exact Antigravity model (headless mode never falls back). Green check if it matches the chosen model.
+- Each AI is told which model it is running on, so its self-description matches.
+
+## 0.7.0
+- Web chat for Claude is now one click: sending copies the prompt and opens claude.ai; after you paste it there and click the answer's Copy button, the answer appears in the chat by itself (clipboard watch, no site automation).
+- "Web chat" is offered only for Claude; Gemini and ChatGPT work on free plans through their CLIs. Old Gemini/ChatGPT web participants fall back to the CLI.
+- Fixed Claude errors shown as "Not signed in": the sign-in expiry warning is no longer mistaken for a sign-in error, and errors printed to stdout are shown properly.
+
+## 0.6.0
+- Fixed Gemini (Antigravity) requests failing with "invalid model selection": agy model names already contain the effort level, so models are now merged (e.g. Gemini 4 Hydrogen + Low/Medium/High) and the right slug is used.
+- Fixed errors being reported as "not available on your plan" when they were not.
+- Effort levels are checked too: "Check models & effort levels" (Claude and ChatGPT) tests each model and level, and levels that fail are hidden.
+- New "Web chat (manual, any plan)" model for every AI: copy the prompt with the whole conversation, paste it on the official website, paste the answer back. Works on free plans.
+- Free-plan notices for Claude and ChatGPT.
+- In-app dialogs replace the browser's confirm and rename prompts.
+- "Reset model checks" in Settings.
+
 ## 0.5.0
 - Gemini now runs through Antigravity CLI (`agy`). Google stopped serving Google AI Pro/Ultra and free accounts in Gemini CLI on June 18, 2026.
 - Install, sign-in and updates run in the background with progress inside the app; no console windows.

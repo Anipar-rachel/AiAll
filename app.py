@@ -1,8 +1,11 @@
-import base64, json, os, re, sys, shutil, subprocess, threading, time, uuid, webbrowser, urllib.request
+import base64, socket, json, os, re, sys, shutil, subprocess, threading, time, uuid, webbrowser, urllib.request
 from pathlib import Path
 import webview
+import webchat
 
-VERSION = "0.5.0"
+VERSION = "0.10.0"
+REPO = "Anipar-rachel/AiAll"
+INSTANCE_PORT = 47391
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 DATA = Path(os.environ.get("APPDATA", str(Path.home()))) / "AIProfile"
 CHATS = DATA / "chats"
@@ -25,6 +28,8 @@ PROVIDERS = {
     "chatgpt": {"name": "ChatGPT", "tool": "Codex CLI", "bin": "codex", "npm": "@openai/codex", "login": ["login"]},
 }
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+EFFORTS_ALL = ["minimal", "low", "medium", "high", "xhigh", "max"]
+EFF_SUFFIX = re.compile(r"^(.*?)-(minimal|low|medium|high|xhigh|max)$")
 
 MODEL_SOURCES = {
     "claude": "https://raw.githubusercontent.com/anthropics/anthropic-sdk-python/main/src/anthropic/types/model_param.py",
@@ -36,11 +41,16 @@ ALIASES = {
     "gemini": [{"id": "", "name": "Default"}],
     "chatgpt": [{"id": "", "name": "Default"}],
 }
+WEB_MODEL = {"id": "web", "name": "Web chat (manual, any plan)", "group": "web",
+             "desc": "You paste the prompt into the official website and paste the answer back. Works on free plans."}
 PLAN_NAMES = {"plus": "ChatGPT Plus", "pro": "ChatGPT Pro", "prolite": "ChatGPT Pro Lite", "promax": "ChatGPT Pro Max",
               "go": "ChatGPT Go", "free": "ChatGPT Free", "team": "ChatGPT Team", "business": "ChatGPT Business",
               "enterprise": "ChatGPT Enterprise", "edu": "ChatGPT Edu"}
-NOISE = re.compile(r"256-color|Ripgrep is not available|Loaded cached credentials|DeprecationWarning|ExperimentalWarning|^\s*$", re.I)
-ACCESS_ERR = re.compile(r"not available|do(es)? not have access|no access|invalid model|unknown model|not supported|upgrade|not found|permission", re.I)
+NOISE = re.compile(r"256-color|Ripgrep is not available|Loaded cached credentials|DeprecationWarning|ExperimentalWarning|sign-in can end at any time|Renewing it does not|^\s*$", re.I)
+AUTH_ERR = re.compile(r"not logged in|not signed in|please (log|sign) ?in|log ?in required|authentication required|run .{0,20}(login|/login)|invalid (api key|token|credentials)|unauthori[sz]ed|\b401\b|token (has )?expired|session expired", re.I)
+ACCESS_ERR = re.compile(r"requires? (usage|extra) credits|usage credits|extra usage|switch to another model|not available (on|for|in|with) your|not included in your|(upgrade|subscribe) (your|to)|requires? (a |an )?(pro|max|plus|paid|team|subscription)|do(es)? not have access|no access to|not allowed (on|for) your|isn.t available on your", re.I)
+UNKNOWN_ERR = re.compile(r"invalid model|unknown model|model .{0,40}not found|not a valid model", re.I)
+EFFORT_ERR = re.compile(r"effort|reasoning|thinking", re.I)
 
 DEFAULT_SETTINGS = {"history_limit": 30, "timeout": 600,
                     "last_participants": [{"id": "p1", "provider": "claude", "model": "", "effort": "", "label": "Claude"}]}
@@ -183,6 +193,43 @@ def parse_agy_models(text):
     return out
 
 
+def group_agy(raw):
+    """agy model slugs carry the effort level (gemini-x-low/-medium/-high): merge them into one model with efforts."""
+    groups, order = {}, []
+    for m in raw or []:
+        mm = EFF_SUFFIX.match(m["id"])
+        base, eff = (mm.group(1), mm.group(2)) if mm else (m["id"], "")
+        if base not in groups:
+            groups[base] = {"id": base, "name": pretty_slug(base), "desc": "", "efforts": [], "slugs": {}, "group": "latest"}
+            order.append(base)
+        g = groups[base]
+        g["slugs"][eff] = m["id"]
+        if eff:
+            g["efforts"].append(eff)
+            if "default" in (m.get("desc") or "").lower():
+                g["default_effort"] = eff
+        elif m.get("desc"):
+            g["desc"] = m["desc"]
+    out = []
+    for b in order:
+        g = groups[b]
+        g["efforts"] = [e for e in EFFORTS_ALL if e in g["efforts"]]
+        g.setdefault("default_effort", "medium" if "medium" in g["efforts"] else (g["efforts"][0] if g["efforts"] else ""))
+        out.append(g)
+    return out
+
+
+def agy_model_args(model, effort):
+    groups = group_agy(((read_json(STATUS_CACHE, {}) or {}).get("gemini") or {}).get("models"))
+    g = next((x for x in groups if x["id"] == model), None)
+    if g and g["efforts"]:
+        slug = g["slugs"].get(effort) or g["slugs"].get(g["default_effort"]) or g["slugs"].get("") or model
+        return ["--model", slug]
+    if g:
+        return ["--model", g["slugs"].get("", model)] + (["--effort", effort] if effort else [])
+    return (["--model", model] if model else []) + (["--effort", effort] if effort and not model else [])
+
+
 def pretty_slug(s):
     return " ".join(t.upper() if len(t) <= 2 and not t.isdigit() else t.capitalize() for t in s.split("-"))
 
@@ -212,11 +259,13 @@ def full_status(pid):
         if not st["plan"]:
             sub = ((claude_creds() or {}).get("claudeAiOauth") or {}).get("subscriptionType", "")
             st["plan"] = f"Claude {sub.capitalize()}" if sub else ""
+        st["limited"] = st["logged"] and (not st["plan"] or "free" in st["plan"].lower())
     elif pid == "chatgpt":
         st["logged"] = bool(codex_auth())
         plan = codex_plan()
         st["plan_id"] = plan
         st["plan"] = PLAN_NAMES.get(plan, plan.capitalize() if plan else "")
+        st["limited"] = plan == "free"
     else:
         try:
             st["logged"] = run([exe, "login", "--status"], 30).returncode == 0
@@ -303,7 +352,7 @@ def model_view(status):
         lst = [dict(m, group="alias") for m in ALIASES[pid]]
         st = status.get(pid, {})
         if pid == "gemini":
-            lst += [dict(m, group="latest", available=True) for m in st.get("models", [])]
+            lst += [dict(m, available=True) for m in group_agy(st.get("models", []))]
         else:
             for m in (cache.get("models") or {}).get(pid, []):
                 m = dict(m)
@@ -314,6 +363,11 @@ def model_view(status):
                     m["available"] = a
                 m.pop("plans", None)
                 lst.append(m)
+        acc = access.get(pid) or {}
+        for m in lst:
+            m["effort_na"] = [e for e in EFFORTS_ALL if acc.get(f"{m['id']}|{e}") is False]
+        if pid == "claude":  # Gemini and ChatGPT already work on free plans through their CLIs
+            lst.append(dict(WEB_MODEL))
         out[pid] = lst
     return {"models": out, "updated": cache.get("updated", 0), "errors": cache.get("errors", {})}
 
@@ -389,7 +443,8 @@ def title_from(text):
 
 def build_prompt(c, me, question, limit):
     others = ", ".join(p["label"] for p in c["participants"] if p["id"] != me["id"]) or "nobody else"
-    head = (f"You are \"{me['label']}\", one of several AI assistants in a shared group chat with one user. "
+    model_note = f"This request is being run on the model \"{me['model']}\" selected by the user. " if me.get("model") and me["model"] != "web" else ""
+    head = (f"You are \"{me['label']}\", one of several AI assistants in a shared group chat with one user. {model_note}"
             f"Other AIs in this chat: {others}. Their messages are labeled with their names; you may build on them, "
             "correct them or disagree. Answer only the new request, in the user's language.\n\n")
     tail = f"\n\n=== New request from the user ===\n{question}"
@@ -403,19 +458,49 @@ def build_prompt(c, me, question, limit):
     return (head + f"=== Conversation so far ===\n{ctx}" + tail)[-MAX_PROMPT:]
 
 
+def codex_served_model(since):
+    """Codex writes each run to ~/.codex/sessions/.../rollout-*.jsonl with the model that actually ran."""
+    root = Path(os.environ.get("CODEX_HOME", HOME / ".codex")) / "sessions"
+    try:
+        files = [f for f in root.rglob("rollout-*.jsonl") if f.stat().st_mtime >= since - 2]
+    except Exception:
+        return ""
+    for f in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)[:3]:
+        try:
+            model = ""
+            for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if '"model"' in line:
+                    j = json.loads(line)
+                    pl = j.get("payload") if isinstance(j.get("payload"), dict) else j
+                    if isinstance(pl, dict) and pl.get("model"):
+                        model = pl["model"]
+            if model:
+                return model
+        except Exception:
+            continue
+    return ""
+
+
+def effName(e):
+    return {"xhigh": "Extra high"}.get(e, e.capitalize())
+
+
 def run_provider(part, prompt, s):
     pid, model, effort = part["provider"], part.get("model", "").strip(), part.get("effort", "").strip()
     p = PROVIDERS[pid]
     exe = which(p["bin"])
     if not exe:
-        return f"{p['tool']} is not installed. Open Accounts and click Install.", True
-    out_file = None
+        return f"{p['tool']} is not installed. Open Accounts and click Install.", True, ""
+    out_file, served, started = None, "", time.time()
     if pid == "claude":
-        cmd = [exe, "-p"] + (["--model", model] if model else []) + (["--effort", effort] if effort else [])
+        cmd = [exe, "-p", "--output-format", "json"] + (["--model", model] if model else []) + (["--effort", effort] if effort else [])
         stdin = prompt
     elif pid == "gemini":
-        cmd = [exe, "-p", prompt, "--output-format", "json"] + (["--model", model] if model else []) + (["--effort", effort] if effort else [])
+        margs = agy_model_args(model, effort)
+        cmd = [exe, "-p", prompt, "--output-format", "json"] + margs
         stdin = ""
+        if "--model" in margs:
+            served = margs[margs.index("--model") + 1]  # headless agy never falls back to another model
     else:
         out_file = DATA / f"codex_{uuid.uuid4().hex[:8]}.txt"
         cmd = [exe, "exec", "--skip-git-repo-check", "--output-last-message", str(out_file)]
@@ -424,13 +509,26 @@ def run_provider(part, prompt, s):
     try:
         r = run(cmd, int(s["timeout"]), stdin)
     except subprocess.TimeoutExpired:
-        return f"{part['label']} did not answer within {s['timeout']} s.", True
+        return f"{part['label']} did not answer within {s['timeout']} s.", True, ""
     except Exception as e:
-        return f"Could not start {p['tool']}: {e}", True
+        return f"Could not start {p['tool']}: {e}", True, ""
     text, err = "", clean_err(r.stderr)
     if out_file and out_file.exists():
         text = out_file.read_text(encoding="utf-8", errors="replace").strip()
         out_file.unlink(missing_ok=True)
+        served = codex_served_model(started)
+    elif pid == "claude":
+        try:
+            j = json.loads(r.stdout)
+            mu = j.get("modelUsage") or {}
+            served = max(mu, key=lambda k: (mu[k] or {}).get("outputTokens", 0) if isinstance(mu[k], dict) else 0) if mu else (j.get("model") or "")
+            if j.get("is_error") or j.get("subtype", "success") != "success":
+                err = (str(j.get("result") or j.get("error") or "") + ("\n" + err if err else "")).strip()
+                r.returncode = r.returncode or 1
+            else:
+                text = (j.get("result") or "").strip()
+        except Exception:
+            text = (r.stdout or "").strip()
     elif pid == "gemini":
         try:
             j = json.loads(r.stdout)
@@ -440,18 +538,29 @@ def run_provider(part, prompt, s):
             text = (r.stdout or "").strip() if r.returncode == 0 else ""
     else:
         text = (r.stdout or "").strip()
+    if r.returncode != 0 and text:
+        # the CLIs print some errors to stdout: treat them as errors, not answers
+        err = (clean_err(text) + ("\n" + err if err else "")).strip()
+        text = ""
     if text and r.returncode == 0:
         if model:
             set_access(pid, model, True)
-        return text, False
-    if text and not err:
-        return text, False
-    if re.search(r"auth|log ?in|sign ?in|credential", err, re.I) and not re.search(r"model", err, re.I):
-        return f"Not signed in to {p['tool']}. Open Accounts and click Sign in.\n\n```\n{err}\n```", True
-    if model and ACCESS_ERR.search(err):
+        if effort:
+            set_access(pid, f"{model}|{effort}", True)
+        return text, False, served
+    if text:
+        return text, False, served
+    if AUTH_ERR.search(err):
+        return f"Not signed in to {p['tool']}. Open Accounts and click Sign in.\n\n```\n{err}\n```", True, ""
+    if effort and EFFORT_ERR.search(err) and (ACCESS_ERR.search(err) or UNKNOWN_ERR.search(err) or re.search(r"invalid|unsupported|not support", err, re.I)):
+        set_access(pid, f"{model}|{effort}", False)
+        return f"**{effName(effort)}** effort isn't available for **{part['label']}**. It is now hidden; pick another level.\n\n```\n{err}\n```", True, ""
+    if model and (ACCESS_ERR.search(err) or UNKNOWN_ERR.search(err)):
         set_access(pid, model, False)
-        return f"**{part['label']}** is not available on your plan. Pick another model in Participants.\n\n```\n{err}\n```", True
-    return f"{p['tool']} error (code {r.returncode}):\n\n```\n{err or 'empty answer'}\n```", True
+        why = ("needs paid usage credits, it is not included in your plan" if re.search(r"credit", err, re.I)
+               else "is not available on your plan" if ACCESS_ERR.search(err) else "is not recognized for your account")
+        return f"**{part['label']}** {why}. Pick another model in Participants.\n\n```\n{err}\n```", True, ""
+    return f"{p['tool']} error (code {r.returncode}):\n\n```\n{err or 'empty answer'}\n```", True, ""
 
 
 # ---------------- API for the window ----------------
@@ -462,6 +571,8 @@ class Api:
         self._jobs = {}
         self._status = read_json(STATUS_CACHE, {}) or {}
         self._quick = {}
+        self._web = webchat.Watcher()
+        self._app_latest = ""
         threading.Thread(target=self._startup, daemon=True).start()
 
     def _js(self, code):
@@ -475,9 +586,18 @@ class Api:
             refresh_online_models()
         except Exception:
             pass
+        try:
+            self._app_latest = parse_ver(re.search(r'VERSION = "([^"]+)"', fetch(f"https://raw.githubusercontent.com/{REPO}/main/app.py")).group(1))
+        except Exception:
+            self._app_latest = ""
         for pid in PROVIDERS:
             self._refresh_status(pid)
         self._js("window.onStatus && window.onStatus()")
+        # Claude has no list of plan models: test them once per plan (one tiny request per model)
+        st = self._status.get("claude", {})
+        checked = ((read_json(ACCESS, {}) or {}).get("_plans") or {}).get("claude")
+        if st.get("logged") and st.get("plan") and checked != st.get("plan"):
+            self.check_access("claude", efforts=False)
 
     def _refresh_status(self, pid):
         try:
@@ -564,24 +684,41 @@ class Api:
         webbrowser.open("https://nodejs.org")
         return True
 
-    def check_access(self, pid):
+    def check_access(self, pid, efforts=True):
         """Send a tiny prompt to each listed model to learn what the plan allows."""
         exe = which(PROVIDERS[pid]["bin"])
         if not exe or self._jobs.get(pid, {}).get("state") == "running":
             return False
         mv = model_view(self._status)["models"][pid]
-        ids = [m["id"] for m in mv if m.get("group") in ("latest", "older") and m["id"]][:12]
+        tests = []
+        for m in mv:
+            if m.get("group") not in ("latest", "older") or not m["id"] or m.get("available") is False:
+                continue
+            tests.append((m["id"], ""))
+            if efforts and m.get("group") == "latest":
+                lv = m.get("efforts") or (EFFORTS if pid == "claude" else [])
+                tests += [(m["id"], e) for e in lv]
         job = {"kind": "check", "state": "running", "msg": "Checking models…"}
         self._jobs[pid] = job
 
         def work():
-            for i, mid in enumerate(ids, 1):
-                job["msg"] = f"Checking {mid} ({i}/{len(ids)})…"
-                part = {"provider": pid, "model": mid, "effort": "", "label": mid}
-                text, err = run_provider(part, "Reply with just: OK", {"timeout": 120})
-                if not err:
-                    set_access(pid, mid, True)
-            job["state"], job["msg"] = "ok", f"Checked {len(ids)} models"
+            bad = set()
+            for i, (mid, eff) in enumerate(tests, 1):
+                if mid in bad:
+                    continue
+                job["msg"] = f"Checking {mid}{' · ' + effName(eff) + ' effort' if eff else ''} ({i}/{len(tests)})…"
+                part = {"provider": pid, "model": mid, "effort": eff, "label": mid}
+                text, err, _ = run_provider(part, "Reply with just: OK", {"timeout": 180})
+                if err and not eff:
+                    bad.add(mid)
+                    set_access(pid, mid, False)
+                elif err and eff:
+                    set_access(pid, f"{mid}|{eff}", False)
+            job["state"], job["msg"] = "ok", f"Checked {len(tests)} model and effort combinations"
+            with models_lock:
+                a = read_json(ACCESS, {}) or {}
+                a.setdefault("_plans", {})[pid] = self._status.get(pid, {}).get("plan", "")
+                write_json(ACCESS, a)
             self._js("window.onStatus && window.onStatus()")
 
         threading.Thread(target=work, daemon=True).start()
@@ -590,7 +727,15 @@ class Api:
     # ----- state -----
     def state(self):
         return {"providers": self.providers(), "chats": self.chats(), "settings": read_settings(),
-                "models": self.models(), "version": VERSION}
+                "models": self.models(), "version": VERSION, "app": self.app_info()}
+
+    def app_info(self):
+        return {"version": VERSION, "latest": self._app_latest, "repo": REPO,
+                "update": bool(self._app_latest and newer(self._app_latest, VERSION))}
+
+    def open_repo(self):
+        webbrowser.open(f"https://github.com/{REPO}")
+        return True
 
     def providers(self):
         out = {}
@@ -601,6 +746,7 @@ class Api:
             out[pid] = {"name": p["name"], "tool": p["tool"], "installed": inst, "logged": self._quick_logged(pid, inst),
                         "plan": st.get("plan", ""), "version": ver, "latest": latest,
                         "update": bool(inst and ver and latest and newer(latest, ver)), "job": self._jobs.get(pid),
+                        "limited": st.get("limited", False),
                         "needs_node": bool(p["npm"]) and not which("npm")}
         out["_node"] = {"job": self._jobs.get("node"), "installed": bool(which("npm"))}
         return out
@@ -665,17 +811,90 @@ class Api:
                      "participants": clean_parts(parts), "messages": []}
             targets = c["participants"] if target == "all" else [p for p in c["participants"] if p["id"] == target]
             targets = targets or c["participants"][:1]
+            acc = read_json(ACCESS, {}) or {}
+            skipped = [p["id"] for p in targets if p.get("model") and (acc.get(p["provider"]) or {}).get(p["model"]) is False]
+            targets = [p for p in targets if p["id"] not in skipped]
+            if not targets:
+                return {"id": c["id"], "title": c["title"], "participants": c["participants"], "targets": [], "manual": {},
+                        "skipped": skipped, "blocked": True}
             prompts = {p["id"]: build_prompt(c, p, text, int(s["history_limit"])) for p in targets}
             c["messages"].append({"role": "user", "text": text, "t": now()})
             save_chat(c)
+        manual = {}
         for p in targets:
-            threading.Thread(target=self._work, args=(c["id"], p, prompts[p["id"]], s), daemon=True).start()
-        return {"id": c["id"], "title": c["title"], "participants": c["participants"], "targets": [p["id"] for p in targets]}
+            if p.get("model") == "web" and p["provider"] == "claude":
+                manual[p["id"]] = prompts[p["id"]]
+            else:
+                if p.get("model") == "web":
+                    p = dict(p, model="")
+                threading.Thread(target=self._work, args=(c["id"], p, prompts[p["id"]], s), daemon=True).start()
+        return {"id": c["id"], "title": c["title"], "participants": c["participants"],
+                "targets": [p["id"] for p in targets if p["id"] not in manual], "manual": manual, "skipped": skipped}
+
+    def add_manual_reply(self, cid, pid, text, part=None):
+        with lock:
+            c = load_chat(cid)
+            part = part or next((p for p in (c or {}).get("participants", []) if p["id"] == pid), None)
+            if not c or not part or not text.strip():
+                return None
+            msg = {"role": "assistant", "pid": pid, "provider": part["provider"], "label": part["label"], "model": "web",
+                   "effort": "", "text": text.strip(), "error": False, "manual": True, "t": now()}
+            c["messages"].append(msg)
+            save_chat(c)
+        return msg
+
+    # ----- web chat (see webchat.py and webchat_sites.json) -----
+    def web_sites(self):
+        return webchat.load_sites()
+
+    def ask_web(self, cid, pid, prompt, part=None):
+        """Participant on a website: copy prompt, open site, import the answer the user copies."""
+        if not part:
+            part = next((p for p in ((load_chat(cid) or {}).get("participants") or []) if p["id"] == pid), None)
+        if not part:
+            return {"ok": False}
+        site = part.get("site") or part["provider"]
+
+        def on_answer(text):
+            msg = self.add_manual_reply(cid, pid, text, part)
+            if msg:
+                self._js(f"window.onReply({json.dumps(cid)}, {json.dumps(msg, ensure_ascii=False)})")
+
+        return self._web.start(site, prompt, on_answer)
+
+    def web_send(self, cid, text, site_id, parts=None):
+        """The separate Web chat button: send this message to a chat website, whatever the participants are."""
+        site = webchat.site_by_id(site_id)
+        if not site:
+            return {"ok": False}
+        s = read_settings()
+        provider = site.get("provider") if site.get("provider") in PROVIDERS else "claude"
+        part = {"id": f"web-{site['id']}", "provider": provider, "model": "web", "effort": "",
+                "label": f"{site.get('name', site['id'])} (web)", "site": site["id"]}
+        with lock:
+            c = load_chat(cid) or {"id": uuid.uuid4().hex[:12], "title": title_from(text), "created": now(),
+                                   "participants": clean_parts(parts), "messages": []}
+            prompt = build_prompt(c, part, text, int(s["history_limit"]))
+            c["messages"].append({"role": "user", "text": text, "t": now(), "web": site["id"]})
+            save_chat(c)
+        return {"id": c["id"], "title": c["title"], "participants": c["participants"], "part": part, "prompt": prompt}
+
+    def stop_web(self):
+        self._web.stop()
+        return True
+
+    def open_web(self, pid):
+        return webchat.open_site(pid)
+
+    def reset_access(self):
+        ACCESS.unlink(missing_ok=True)
+        return True
 
     def _work(self, cid, part, prompt, s):
-        text, err = run_provider(part, prompt, s)
+        text, err, served = run_provider(part, prompt, s)
         msg = {"role": "assistant", "pid": part["id"], "provider": part["provider"], "label": part["label"],
-               "model": part.get("model", ""), "effort": part.get("effort", ""), "text": text, "error": err, "t": now()}
+               "model": part.get("model", ""), "effort": part.get("effort", ""), "served": served,
+               "text": text, "error": err, "t": now()}
         with lock:
             c = load_chat(cid)
             if c:
@@ -707,10 +926,50 @@ class Api:
         return True
 
 
+def already_running():
+    """If AI Profile is already open, ask it to come to the front and return True."""
+    try:
+        with socket.create_connection(("127.0.0.1", INSTANCE_PORT), timeout=1) as c:
+            c.sendall(b"show")
+        return True
+    except OSError:
+        return False
+
+
+def listen_for_second_start(window):
+    try:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", INSTANCE_PORT))
+        srv.listen(2)
+    except OSError:
+        return
+
+    def loop():
+        while True:
+            try:
+                conn, _ = srv.accept()
+                with conn:
+                    if conn.recv(16) == b"show":
+                        try:
+                            window.restore()
+                            window.show()
+                            window.on_top = True
+                            window.on_top = False
+                        except Exception:
+                            pass
+            except Exception:
+                time.sleep(1)
+
+    threading.Thread(target=loop, daemon=True).start()
+
+
 if __name__ == "__main__":
+    if already_running():
+        sys.exit(0)
     init_files()
     api = Api()
-    w = webview.create_window("AI Profile", str(BASE / "ui" / "index.html"), js_api=api,
+    w = webview.create_window(f"AI Profile {VERSION}", str(BASE / "ui" / "index.html"), js_api=api,
                               width=1280, height=820, min_size=(900, 600), background_color="#1f1e1d")
     api._window = w
+    listen_for_second_start(w)
     webview.start()

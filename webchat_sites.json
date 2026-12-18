@@ -1,0 +1,13 @@
+[
+  {"id": "claude", "name": "Claude", "provider": "claude", "url": "https://claude.ai/new",
+   "send": "Send message|Отправить", "stop": "Stop response|Остановить",
+   "copy": "^Copy$|^Копировать$", "close_tab": true},
+
+  {"id": "chatgpt", "name": "ChatGPT", "provider": "chatgpt", "url": "https://chatgpt.com/",
+   "send": "Send prompt|Отправить", "stop": "Stop streaming|Остановить",
+   "copy": "^Copy$|^Копировать$", "close_tab": true},
+
+  {"id": "gemini", "name": "Gemini", "provider": "gemini", "url": "https://gemini.google.com/app",
+   "send": "Send message|Отправить", "stop": "Stop response|Остановить",
+   "copy": "^Copy$|^Копировать$", "close_tab": true}
+]

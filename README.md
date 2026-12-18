@@ -21,5 +21,12 @@ Claude, Gemini and ChatGPT in one window, powered by your own subscriptions (no 
 2. Run `run.bat`, or `build.bat` to get `dist\AIProfile.exe`.
 3. Open **Accounts** and click **Install** and **Sign in** for each AI.
 
+## Web chat
+The **Web chat** button sends a message to a chat website by hand: the app copies the prompt and opens the site, you paste it and copy the answer, and the answer appears in the chat.
+- `webchat.py` — clipboard and answer-watching logic.
+- `webchat_sites.json` — list of sites (`id`, `name`, `provider`, `url`); edit it to add sites.
+
+The app never types into or reads these websites. Automating them breaks their terms and can get accounts blocked.
+
 ## Data
 Chats, memory, settings and caches live in `%APPDATA%\AIProfile`.
