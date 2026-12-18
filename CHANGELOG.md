@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0
+- Math formulas are rendered: `$$…$$`, `\[…\]`, `$…$` and `\(…\)` via KaTeX, bundled in `ui/katex` so it works offline. Code and prices like "$5" are left alone.
+- Copy and Edit buttons under your own messages; Copy inside expanded team rows.
+
 ## 0.11.0
 - Team mode: pick "Team" in the message menu and the lead AI gets the task, splits it into parts and gives them to the AIs that report to it. Managers can run several rounds, pass results between members and ask for fixes; members with their own reports manage them the same way. The lead's final answer appears in the chat.
 - Team tree in Participants: every AI has a "Reports to" setting; the first AI without a manager is the lead (rows are indented by level).
