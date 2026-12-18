@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>AI Profile</title>
@@ -110,36 +110,108 @@ main{flex:1;display:flex;flex-direction:column;min-width:0}
 .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 #toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:#3b3b37;border:1px solid var(--border);padding:10px 18px;border-radius:12px;display:none;z-index:40;box-shadow:0 8px 24px #0006}
 </style>
+<style>
+#top .chips{display:flex;gap:4px;margin-left:6px}
+#top .chips .ico{width:22px;height:22px;font-size:12px}
+#top .pbtn{margin-left:auto;font-size:13px;color:var(--muted);padding:6px 10px;border-radius:8px;border:1px solid var(--border)}
+#top .pbtn:hover{color:var(--text);background:#30302d}
+#menu .sep{height:1px;background:var(--border);margin:5px 4px}
+.addrow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.addbtn{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 8px;border-radius:12px;border:1px dashed #57564f;font-size:13.5px}
+.addbtn:hover{background:#34332f;border-style:solid}
+.addbtn .cnt{background:#45443f;border-radius:8px;padding:0 7px;font-size:12px;color:var(--muted)}
+.prow{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px;background:#2f2f2c}
+.prow .nm{width:90px;font-weight:600;flex:none}
+.prow select{flex:1;min-width:0;background:#1f1f1d;color:var(--text);border:1px solid var(--border);border-radius:9px;padding:7px 10px;outline:0;font:inherit}
+.prow .x{color:var(--muted);font-size:18px;width:30px;height:30px;border-radius:8px}.prow .x:hover{background:#45443f;color:var(--text)}
+.mstat{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:8px;margin-top:10px}
+.mstat button{color:#8ab4ff;font-size:12.5px;padding:0}
+.noparts{color:var(--muted);text-align:center;padding:18px;border:1px dashed var(--border);border-radius:12px;margin-bottom:8px}
+.msg .model{font-size:12px;color:#7f7e79}
+
+/* ---- v0.4 polish ---- */
+body{-webkit-font-smoothing:antialiased}
+button,.ci,.nav,.btn,#send,.addbtn{transition:background .15s,color .15s,border-color .15s,transform .1s,box-shadow .15s}
+.sect{display:flex;align-items:center;justify-content:space-between;padding:18px 12px 6px 20px}
+.sadd{width:26px;height:26px;border-radius:8px;color:var(--muted);font-size:18px;line-height:1}
+.sadd:hover{background:#34332f;color:var(--text)}
+.grp{padding:12px 12px 4px;font-size:11.5px;color:#7d7c77;text-transform:uppercase;letter-spacing:.06em}
+.ci{position:relative}
+.ci.active{background:#353430;box-shadow:inset 3px 0 0 var(--accent)}
+.ci .pd{display:flex;gap:3px;flex:none}.ci .pd i{width:6px;height:6px;border-radius:50%}
+.ci:hover .pd{display:none}
+#acct .p{gap:5px}
+#top{border-bottom:1px solid #2c2b29;background:linear-gradient(#262624,#262624ee)}
+#top .chips{gap:0;margin-left:10px}
+#top .chips span{margin-left:-6px}#top .chips span:first-child{margin-left:0}
+#top .chips .ico{border:2px solid var(--bg);width:26px;height:26px}
+.ico{box-shadow:0 1px 3px #0004}
+.msg{animation:fu .28s ease both}
+@keyframes fu{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.msg.ai .who .ico{width:26px;height:26px;border-radius:8px;font-size:14px}
+.tag{font-size:11px;padding:1px 7px;border-radius:20px;background:#34332f;color:#bdbcb6;border:1px solid #45443f}
+.msg.user .bubble{background:#1a1a18;border-color:#3a3936;box-shadow:0 2px 8px #0003}
+#composer{transition:border-color .15s,box-shadow .2s}
+#composer:focus-within{border-color:#6a5246;box-shadow:0 0 0 3px #d977571f,0 6px 24px #0004}
+#send:not(:disabled):hover{transform:scale(1.06);background:#e3825f}
+#pick .eff{color:var(--muted);font-size:12.5px}
+#cwrap{background:linear-gradient(transparent,var(--bg) 18px);padding-top:6px}
+.sugs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.sug{padding:7px 14px;border-radius:20px;border:1px solid var(--border);color:#cfcec9;font-size:13px;background:#2a2a28}
+.sug:hover{background:#34332f;border-color:#57564f;color:var(--text)}
+#body.empty .sugs{display:flex}.sugs{display:none}
+.box{animation:pop .18s ease}
+@keyframes pop{from{opacity:0;transform:scale(.97) translateY(6px)}to{opacity:1;transform:none}}
+#ov{backdrop-filter:blur(3px)}
+#menu{animation:pop .14s ease}
+select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,#9b9a95 50%),linear-gradient(135deg,#9b9a95 50%,transparent 50%);background-position:calc(100% - 16px) 52%,calc(100% - 11px) 52%;background-size:5px 5px;background-repeat:no-repeat;padding-right:30px!important;cursor:pointer}
+select:disabled{opacity:.45;cursor:default}
+.prow select.ef{flex:0 0 160px}
+.effh{padding:6px 10px 4px;font-size:12px;color:var(--muted)}
+.effrow{display:flex;flex-wrap:wrap;gap:5px;padding:2px 8px 6px}
+.ech{padding:4px 10px;border-radius:8px;font-size:12.5px;background:#383834;color:#cfcec9}
+.ech:hover{background:#45443f;color:var(--text)}
+.ech.on{background:var(--accent);color:#fff}
+.effnote{padding:2px 10px 8px;font-size:12px;color:#8d8c86}
+</style>
 </head>
 <body>
 <aside id="side">
   <div class="brand"><span class="logo"><span style="color:var(--claude)">✳</span><span style="color:var(--gemini)">✦</span><span style="color:var(--chatgpt)">◎</span></span>AI Profile</div>
-  <button class="nav new" onclick="newChat()"><span class="i">+</span>Новый чат</button>
-  <button class="nav" onclick="openMemory()"><span class="i">🧠</span>Общая память</button>
-  <button class="nav" onclick="openAccounts()"><span class="i">👤</span>Аккаунты</button>
-  <button class="nav" onclick="openSettings()"><span class="i">⚙</span>Настройки</button>
-  <div class="sect">Недавние</div>
+  <button class="nav new" onclick="newChat()"><span class="i">+</span>New chat</button>
+  <button class="nav" onclick="openMemory()"><span class="i">🧠</span>Shared memory</button>
+  <button class="nav" onclick="openAccounts()"><span class="i">👤</span>Accounts</button>
+  <button class="nav" onclick="openSettings()"><span class="i">⚙</span>Settings</button>
+  <div class="sect"><span>Recents</span><button class="sadd" title="New chat" onclick="newChat()">+</button></div>
   <div id="chatList"></div>
   <div id="acct" onclick="openAccounts()"></div>
 </aside>
 
 <main>
   <div id="top">
-    <button class="tb" title="Панель" onclick="side.classList.toggle('hide')">☰</button>
+    <button class="tb" title="Sidebar" onclick="side.classList.toggle('hide')">☰</button>
     <div id="chatTitle"></div>
+    <div class="chips" id="chips"></div>
+    <button class="pbtn" onclick="openParticipants()">Participants</button>
   </div>
   <div id="body" class="empty">
     <div id="scroll"><div id="messages"></div></div>
-    <div id="welcome"><h1><span>✳</span><b id="greet" style="font-weight:400"></b></h1><p>Claude, Gemini и ChatGPT в одном окне. Каждый видит, что ответили другие.</p></div>
+    <div id="welcome"><h1><span>✳</span><b id="greet" style="font-weight:400"></b></h1><p>Claude, Gemini and ChatGPT in one window. Every AI sees what the others said.</p></div>
     <div id="cwrap">
       <div id="composer">
-        <textarea id="input" rows="1" placeholder="Напиши сообщение…"></textarea>
+        <textarea id="input" rows="1" placeholder="Write a message…"></textarea>
         <div class="crow"><div class="sp"></div>
           <button id="pick" onclick="toggleMenu(event)"></button>
-          <button id="send" onclick="send()" title="Отправить (Enter)">↑</button>
+          <button id="send" onclick="send()" title="Send (Enter)">↑</button>
         </div>
       </div>
-      <div class="hint">ИИ могут ошибаться. Shift+Enter — новая строка.</div>
+      <div class="hint">AI can make mistakes. Shift+Enter for a new line.</div>
+      <div class="sugs">
+        <button class="sug" onclick="suggest('Explain this simply: ')">💡 Explain something</button>
+        <button class="sug" onclick="suggest('Review my code and find bugs:\n')">🛠 Review code</button>
+        <button class="sug" onclick="suggest('Give me 10 ideas for ')">✨ Brainstorm</button>
+        <button class="sug" onclick="suggest('Each of you: answer independently, then point out where you disagree. Question: ')">⚖ Compare answers</button>
+      </div>
     </div>
   </div>
 </main>
@@ -149,22 +221,30 @@ main{flex:1;display:flex;flex-direction:column;min-width:0}
 <div id="toast"></div>
 
 <script>
-const P={claude:{n:'Claude',ic:'✳',c:'var(--claude)'},gemini:{n:'Gemini',ic:'✦',c:'var(--gemini)'},chatgpt:{n:'ChatGPT',ic:'◎',c:'var(--chatgpt)'},all:{n:'Все трое',ic:'⁂',c:'var(--all)'}};
-let S={providers:{},chats:[],settings:{},node:true},cur=null,msgs=[],target='claude',pending={},poll=null,hints={};
+const P={claude:{n:'Claude',ic:'✳',c:'var(--claude)'},gemini:{n:'Gemini',ic:'✦',c:'var(--gemini)'},chatgpt:{n:'ChatGPT',ic:'◎',c:'var(--chatgpt)'}};
+const ALL={ic:'⁂',c:'var(--all)'};
+const EFF={minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'Extra high',max:'Max',ultra:'Ultra'};
+const effName=e=>e?(EFF[e]||e):'Default';
+let S={providers:{},chats:[],settings:{},node:true,models:{models:{}}},cur=null,chat=null,draft=[],target='all',pending={},poll=null,hints={},editParts=null;
 const $=id=>document.getElementById(id),api=()=>window.pywebview.api;
 const side=$('side'),input=$('input');
 
 window.addEventListener('pywebviewready',init);
 async function init(){
-  S=await api().state();target=S.settings.target||'claude';
+  S=await api().state();
+  draft=S.settings.last_participants||[{id:'p1',provider:'claude',model:'',label:'Claude'}];
   const h=new Date().getHours();
-  $('greet').textContent=h<5?'Доброй ночи':h<12?'Доброе утро':h<18?'Добрый день':'Добрый вечер';
-  renderSide();renderPick();newChat();
+  $('greet').textContent=h<5?'Good night':h<12?'Good morning':h<18?'Good afternoon':'Good evening';
+  renderSide();showDraft();
   if(!Object.values(S.providers).some(p=>p.logged))openAccounts();
+  api().models(false).then(m=>{S.models=m;});
 }
+const parts=()=>chat?chat.participants:draft;
+const partById=id=>parts().find(p=>p.id===id);
+const icoHtml=(prov,sz)=>{const p=P[prov]||P.claude;return `<span class="ico" style="background:${p.c}${sz?';width:'+sz+'px;height:'+sz+'px':''}">${p.ic}</span>`};
 
 /* ---------- markdown ---------- */
-function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function inline(s){
   s=esc(s);const codes=[];
   s=s.replace(/`([^`]+)`/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000'});
@@ -179,7 +259,7 @@ function md(src){
   while(i<L.length){
     const l=L[i];let m;
     if(m=l.match(/^\s*```(\S*)/)){const c=[];i++;while(i<L.length&&!/^\s*```/.test(L[i]))c.push(L[i++]);i++;
-      out+=`<div class="code"><div class="ch"><span>${esc(m[1]||'код')}</span><button class="cp">Копировать</button></div><pre><code>${esc(c.join('\n'))}</code></pre></div>`;continue}
+      out+=`<div class="code"><div class="ch"><span>${esc(m[1]||'code')}</span><button class="cp">Copy</button></div><pre><code>${esc(c.join('\n'))}</code></pre></div>`;continue}
     if(m=l.match(/^(#{1,4})\s+(.*)/)){const n=m[1].length+1;out+=`<h${n}>${inline(m[2])}</h${n}>`;i++;continue}
     if(LI.test(l)){const ord=/^\s*\d/.test(l),it=[];while(i<L.length&&LI.test(L[i]))it.push(L[i++].replace(LI,''));
       out+=(ord?'<ol>':'<ul>')+it.map(x=>'<li>'+inline(x)+'</li>').join('')+(ord?'</ol>':'</ul>');continue}
@@ -198,15 +278,18 @@ function md(src){
 /* ---------- sidebar ---------- */
 function renderSide(){
   const cl=$('chatList');
-  cl.innerHTML=S.chats.length?'':'<div class="empty-list">Пока нет чатов</div>';
+  cl.innerHTML=S.chats.length?'':'<div class="empty-list">No chats yet. Press + to start one.</div>';
+  const day=86400000,t0=new Date().setHours(0,0,0,0);let lastG='';
   for(const c of S.chats){
+    const ts=c.updated*1000,g=ts>=t0?'Today':ts>=t0-day?'Yesterday':ts>=t0-7*day?'Previous 7 days':'Older';
+    if(g!==lastG){lastG=g;const gh=document.createElement('div');gh.className='grp';gh.textContent=g;cl.appendChild(gh)}
     const d=document.createElement('div');d.className='ci'+(c.id===cur?' active':'');
-    d.innerHTML=`<span class="t"></span><button class="b" title="Переименовать">✎</button><button class="b" title="Удалить">🗑</button>`;
+    d.innerHTML=`<span class="t"></span><span class="pd">${(c.providers||[]).map(k=>`<i style="background:${P[k].c}"></i>`).join('')}</span><button class="b" title="Rename">✎</button><button class="b" title="Delete">🗑</button>`;
     d.querySelector('.t').textContent=c.title;
     d.onclick=()=>openChat(c.id);
     const [rn,dl]=d.querySelectorAll('.b');
-    rn.onclick=async e=>{e.stopPropagation();const t=prompt('Название чата',c.title);if(t){await api().rename_chat(c.id,t);refreshChats()}};
-    dl.onclick=async e=>{e.stopPropagation();if(confirm('Удалить чат «'+c.title+'»?')){await api().delete_chat(c.id);if(cur===c.id)newChat();refreshChats()}};
+    rn.onclick=async e=>{e.stopPropagation();const t=prompt('Chat name',c.title);if(t){await api().rename_chat(c.id,t);refreshChats()}};
+    dl.onclick=async e=>{e.stopPropagation();if(confirm('Delete chat "'+c.title+'"?')){await api().delete_chat(c.id);if(cur===c.id)showDraft();refreshChats()}};
     cl.appendChild(d);
   }
   $('acct').innerHTML=Object.entries(S.providers).map(([k,p])=>`<span class="p"><span class="dot ${p.logged?'on':p.installed?'half':''}"></span>${P[k].n}</span>`).join('');
@@ -214,50 +297,57 @@ function renderSide(){
 async function refreshChats(){S.chats=await api().chats();renderSide();const c=S.chats.find(x=>x.id===cur);if(c)$('chatTitle').textContent=c.title}
 
 /* ---------- chat ---------- */
-function newChat(){cur=null;msgs=[];$('chatTitle').textContent='';renderMsgs();renderSide();input.focus()}
-async function openChat(id){const c=await api().chat(id);if(!c){refreshChats();return}cur=id;msgs=c.messages;$('chatTitle').textContent=c.title;renderMsgs();renderSide()}
+function defaultTarget(){const ps=parts();return ps.length>1?'all':(ps[0]?.id||'all')}
+function renderHeader(){
+  $('chips').innerHTML=parts().map(p=>`<span title="${esc(p.label)}">${icoHtml(p.provider)}</span>`).join('');
+  renderPick();
+}
+function showDraft(){cur=null;chat=null;$('chatTitle').textContent='';target=defaultTarget();renderHeader();renderMsgs();renderSide();input.focus()}
+function newChat(){showDraft();openParticipants()}
+async function openChat(id){const c=await api().chat(id);if(!c){refreshChats();return}cur=id;chat=c;$('chatTitle').textContent=c.title;target=defaultTarget();renderHeader();renderMsgs();renderSide()}
 function msgEl(m){
   const d=document.createElement('div');
   if(m.role==='user'){d.className='msg user';d.innerHTML='<div class="bubble"></div>';d.firstChild.textContent=m.text;return d}
-  const p=P[m.provider]||P.claude;d.className='msg ai'+(m.error?' err':'');
-  d.innerHTML=`<div class="who"><span class="ico" style="background:${p.c}">${p.ic}</span><b>${p.n}</b><span>${m.t?m.t.slice(11):''}</span></div><div class="md">${md(m.text)}</div>
-  <div class="acts"><button data-a="copy">Копировать</button>${Object.keys(P).filter(k=>k!=='all'&&k!==m.provider).map(k=>`<button data-a="ask" data-p="${k}">Спросить ${P[k].n}</button>`).join('')}</div>`;
+  d.className='msg ai'+(m.error?' err':'');
+  const others=parts().filter(p=>p.id!==m.pid).slice(0,4);
+  d.innerHTML=`<div class="who">${icoHtml(m.provider)}<b>${esc(m.label||P[m.provider]?.n||'AI')}</b>${m.effort?`<span class="tag">${effName(m.effort)} effort</span>`:''}<span>${m.t?m.t.slice(11):''}</span></div><div class="md">${md(m.text)}</div>
+  <div class="acts"><button data-a="copy">Copy</button>${others.map(p=>`<button data-a="ask" data-p="${p.id}">Ask ${esc(p.label)}</button>`).join('')}</div>`;
   d.querySelector('[data-a=copy]').onclick=()=>copy(m.text);
-  d.querySelectorAll('[data-a=ask]').forEach(b=>b.onclick=()=>{setTarget(b.dataset.p);input.value=`Что думаешь об ответе ${p.n} выше? Согласен, можешь дополнить или исправить?`;grow();input.focus()});
+  d.querySelectorAll('[data-a=ask]').forEach(b=>b.onclick=()=>{setTarget(b.dataset.p);input.value=`What do you think about ${m.label}'s answer above? Do you agree, and can you improve or correct it?`;grow();input.focus()});
   return d;
 }
-function pendEl(pid){const p=P[pid],d=document.createElement('div');d.className='msg ai';d.dataset.pending=pid;
-  d.innerHTML=`<div class="who"><span class="ico" style="background:${p.c}">${p.ic}</span><b>${p.n}</b><span>думает…</span></div><div class="typing"><i></i><i></i><i></i></div>`;return d}
+function pendEl(p){const d=document.createElement('div');d.className='msg ai';d.dataset.pending=p.id;
+  d.innerHTML=`<div class="who">${icoHtml(p.provider)}<b>${esc(p.label)}</b><span>thinking…</span></div><div class="typing"><i></i><i></i><i></i></div>`;return d}
 function renderMsgs(){
   const box=$('messages');box.innerHTML='';
   $('body').classList.toggle('empty',!cur);
-  msgs.forEach(m=>box.appendChild(msgEl(m)));
-  (pending[cur]||new Set()).forEach(p=>box.appendChild(pendEl(p)));
+  (chat?.messages||[]).forEach(m=>box.appendChild(msgEl(m)));
+  (pending[cur]||new Set()).forEach(id=>{const p=partById(id);if(p)box.appendChild(pendEl(p))});
   scrollDown();
 }
 function scrollDown(){const s=$('scroll');requestAnimationFrame(()=>s.scrollTop=s.scrollHeight)}
 
 async function send(){
   const text=input.value.trim();if(!text)return;
-  const need=target==='all'?Object.keys(S.providers):[target];
-  const missing=need.filter(k=>!S.providers[k]?.installed);
-  if(missing.length===need.length){toast(missing.map(k=>P[k].n).join(', ')+' не установлен');openAccounts();return}
+  const ps=parts();if(!ps.length){openParticipants();return}
+  const tg=target==='all'?ps:ps.filter(p=>p.id===target);
+  if(tg.every(p=>!S.providers[p.provider]?.installed)){toast('Not installed: '+[...new Set(tg.map(p=>P[p.provider].n))].join(', '));openAccounts();return}
   input.value='';grow();
-  const r=await api().send(cur,text,target);
-  if(cur!==r.id){cur=r.id;msgs=[];$('chatTitle').textContent=r.title}
-  msgs.push({role:'user',text,t:''});
+  const r=await api().send(cur,text,target,draft);
+  if(cur!==r.id){cur=r.id;chat={id:r.id,title:r.title,participants:r.participants,messages:[]};$('chatTitle').textContent=r.title;renderHeader()}
+  chat.messages.push({role:'user',text,t:''});
   pending[r.id]=new Set([...(pending[r.id]||[]),...r.targets]);
   renderMsgs();refreshChats();
 }
 window.onReply=(cid,m)=>{
-  pending[cid]?.delete(m.provider);
-  if(cid===cur){
-    msgs.push(m);const box=$('messages');
-    box.querySelector(`[data-pending="${m.provider}"]`)?.remove();
+  pending[cid]?.delete(m.pid);
+  if(cid===cur&&chat){
+    chat.messages.push(m);const box=$('messages');
+    box.querySelector(`[data-pending="${m.pid}"]`)?.remove();
     const first=box.querySelector('[data-pending]');
     first?box.insertBefore(msgEl(m),first):box.appendChild(msgEl(m));
     scrollDown();
-  }else toast(`${P[m.provider].n} ответил в другом чате`);
+  }else toast(`${m.label} replied in another chat`);
   refreshChats();
 };
 
@@ -265,20 +355,87 @@ window.onReply=(cid,m)=>{
 function grow(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,260)+'px'}
 input.addEventListener('input',grow);
 input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
-function renderPick(){const p=P[target];$('pick').innerHTML=`<span class="ico" style="background:${p.c}">${p.ic}</span>${p.n}<span class="chev">▾</span>`}
-function setTarget(t){target=t;renderPick();api().save_settings({target:t})}
+function renderPick(){
+  const p=target==='all'?null:partById(target);
+  if(!p&&target!=='all')target=defaultTarget();
+  $('pick').innerHTML=p?`${icoHtml(p.provider)}${esc(p.label)}${p.effort?`<span class="eff">· ${effName(p.effort)}</span>`:''}<span class="chev">▾</span>`
+    :`<span class="ico" style="background:${ALL.c}">${ALL.ic}</span>Everyone (${parts().length})<span class="chev">▾</span>`;
+}
+function setTarget(t){target=t;renderPick()}
 function toggleMenu(e){
   e.stopPropagation();const m=$('menu');
   if(m.style.display==='block'){m.style.display='none';return}
-  m.innerHTML=Object.entries(P).map(([k,p])=>{
-    let s;if(k==='all')s='Один вопрос сразу всем';else{const st=S.providers[k]||{};s=st.logged?'Подключено':st.installed?'Нужен вход':'Не установлен'}
-    return `<button class="mi" data-k="${k}"><span class="ico" style="background:${p.c}">${p.ic}</span><span><div>${p.n}</div><div class="s">${s}</div></span>${k===target?'<span class="ck">✓</span>':''}</button>`}).join('');
-  m.querySelectorAll('.mi').forEach(b=>b.onclick=()=>{setTarget(b.dataset.k);m.style.display='none';input.focus()});
+  const ps=parts();
+  let h=ps.map(p=>{const st=S.providers[p.provider]||{};const s=st.logged?'Connected':st.installed?'Sign-in needed':'Not installed';
+    return `<button class="mi" data-k="${p.id}">${icoHtml(p.provider)}<span><div>${esc(p.label)}</div><div class="s">${s}</div></span>${p.id===target?'<span class="ck">✓</span>':''}</button>`}).join('');
+  if(ps.length>1)h+=`<button class="mi" data-k="all"><span class="ico" style="background:${ALL.c}">${ALL.ic}</span><span><div>Everyone</div><div class="s">Send to all ${ps.length} AIs at once</div></span>${target==='all'?'<span class="ck">✓</span>':''}</button>`;
+  const tp=target==='all'?null:partById(target);
+  if(tp){const lv=effortLevels(tp);
+    h+=`<div class="sep"></div><div class="effh">Effort level · ${esc(tp.label)}</div>`+(lv.length
+      ?`<div class="effrow">${['',...lv].map(e=>`<button class="ech ${(tp.effort||'')===e?'on':''}" data-e="${e}">${effName(e)}</button>`).join('')}</div>`
+      :`<div class="effnote">Pick a specific Gemini model in Participants to set effort.</div>`)}
+  else if(ps.length>1)h+=`<div class="sep"></div><div class="effnote">Effort is set per AI: pick one AI above, or use Edit participants.</div>`;
+  h+=`<div class="sep"></div><button class="mi" data-k="edit"><span class="ico" style="background:#45443f">+</span><span><div>Edit participants…</div><div class="s">Add or remove AIs, pick models</div></span></button>`;
+  m.innerHTML=h;
+  m.querySelectorAll('.mi').forEach(b=>b.onclick=()=>{m.style.display='none';if(b.dataset.k==='edit')openParticipants();else{setTarget(b.dataset.k);input.focus()}});
+  m.querySelectorAll('.ech').forEach(b=>b.onclick=async ev=>{ev.stopPropagation();tp.effort=b.dataset.e;renderPick();m.style.display='none';toggleMenu(ev);await persistParts();toast(`${tp.label}: effort ${effName(tp.effort).toLowerCase()}`)});
   m.style.display='block';
   const r=$('pick').getBoundingClientRect();
-  m.style.left=Math.max(8,r.right-m.offsetWidth)+'px';m.style.top=(r.top-m.offsetHeight-8)+'px';
+  m.style.left=Math.max(8,r.right-m.offsetWidth)+'px';m.style.top=Math.max(8,r.top-m.offsetHeight-8)+'px';
 }
+$('menu').addEventListener('click',e=>e.stopPropagation());
 document.addEventListener('click',()=>$('menu').style.display='none');
+
+/* ---------- participants ---------- */
+function effortLevels(p){
+  if(p.provider==='claude')return['low','medium','high','xhigh','max'];
+  if(p.provider==='chatgpt'){const m=modelList('chatgpt').find(x=>x.id===p.model);return m&&m.efforts&&m.efforts.length?m.efforts:['low','medium','high','xhigh']}
+  if(p.provider==='gemini'){const id=p.model||'';if(!id.startsWith('gemini-'))return[];if(id.startsWith('gemini-2'))return['low','medium','high'];return /flash/.test(id)?['minimal','low','medium','high']:['low','high']}
+  return[];
+}
+function fixEffort(p){if(p.effort&&!effortLevels(p).includes(p.effort))p.effort=''}
+async function persistParts(){const c=await api().set_participants(cur,parts());if(c)chat=c;else draft=JSON.parse(JSON.stringify(draft))}
+function suggest(t){input.value=t;grow();input.focus();input.setSelectionRange(t.length,t.length)}
+function modelList(prov){return (S.models.models||{})[prov]||[{id:'',name:'Default'}]}
+function modelName(prov,id){return (modelList(prov).find(m=>m.id===id)||{name:id||'Default'}).name}
+function relabel(list){
+  const base=list.map(p=>p.model?`${P[p.provider].n} · ${modelName(p.provider,p.model)}`:P[p.provider].n);
+  const cnt={},seen={};base.forEach(b=>cnt[b]=(cnt[b]||0)+1);
+  list.forEach((p,i)=>{const b=base[i];seen[b]=(seen[b]||0)+1;p.label=cnt[b]>1?`${b} #${seen[b]}`:b});
+  return list;
+}
+function openParticipants(){
+  editParts=JSON.parse(JSON.stringify(parts()));
+  modal(`<h2>Who's in this chat?</h2><p class="sub">Add as many AIs as you want. Each one can use its own model. Everyone sees the whole conversation.</p>
+  <div class="addrow" id="addrow"></div><div id="prows"></div>
+  <div class="mstat" id="mstat"></div>
+  <div class="foot"><button class="btn" onclick="presetAll()">One of each</button><div class="sp"></div><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="saveParticipants()">${chat?'Save':'Start chat'}</button></div>`);
+  renderPartEditor();
+}
+function renderPartEditor(){
+  $('addrow').innerHTML=Object.keys(P).map(k=>{const n=editParts.filter(p=>p.provider===k).length;
+    return `<button class="addbtn" onclick="addPart('${k}')">${icoHtml(k)}+ ${P[k].n}${n?`<span class="cnt">${n}</span>`:''}</button>`}).join('');
+  $('prows').innerHTML=editParts.length?editParts.map((p,i)=>`<div class="prow">${icoHtml(p.provider)}<span class="nm">${P[p.provider].n}</span>
+    <select onchange="editParts[${i}].model=this.value;fixEffort(editParts[${i}]);renderPartEditor()">${modelList(p.provider).map(m=>`<option value="${esc(m.id)}" ${m.id===p.model?'selected':''} title="${esc((m.id||'')+(m.desc?' — '+m.desc:''))}">${esc(m.name)}</option>`).join('')}
+    ${p.model&&!modelList(p.provider).some(m=>m.id===p.model)?`<option value="${esc(p.model)}" selected>${esc(p.model)}</option>`:''}</select>
+    ${(()=>{const lv=effortLevels(p);return lv.length?`<select class="ef" title="Effort level" onchange="editParts[${i}].effort=this.value">${['',...lv].map(e=>`<option value="${e}" ${(p.effort||'')===e?'selected':''}>${e?effName(e)+' effort':'Default effort'}</option>`).join('')}</select>`
+      :`<select class="ef" disabled title="Pick a specific Gemini model to set effort"><option>Effort: pick model</option></select>`})()}
+    <button class="x" title="Remove" onclick="editParts.splice(${i},1);renderPartEditor()">×</button></div>`).join('')
+    :'<div class="noparts">Nobody here yet. Add at least one AI above.</div>';
+  const mm=S.models,t=mm.updated?new Date(mm.updated*1000).toLocaleString():'never';
+  const err=Object.keys(mm.errors||{}).map(k=>P[k].n);
+  $('mstat').innerHTML=`<span>Model lists: ${mm.updated?'updated '+t+' from official sources':'built-in only'}${err.length?' (offline for '+err.join(', ')+')':''}</span><button onclick="reloadModels()">Refresh</button>`;
+}
+function addPart(k){editParts.push({id:'p'+Math.random().toString(36).slice(2,8),provider:k,model:''});renderPartEditor()}
+function presetAll(){editParts=Object.keys(P).map(k=>({id:'p'+Math.random().toString(36).slice(2,8),provider:k,model:''}));renderPartEditor()}
+async function reloadModels(){$('mstat').firstChild.textContent='Loading model lists…';S.models=await api().models(true);if($('prows'))renderPartEditor();toast(S.models.online?'Model lists updated':'No internet, using saved lists')}
+async function saveParticipants(){
+  if(!editParts.length){toast('Add at least one AI');return}
+  relabel(editParts);
+  const c=await api().set_participants(cur,editParts);
+  if(c)chat=c;else draft=editParts;
+  closeModal();target=defaultTarget();renderHeader();renderMsgs();input.focus();
+}
 
 /* ---------- modals ---------- */
 function modal(html){$('box').innerHTML=html;$('ov').classList.add('show')}
@@ -286,7 +443,7 @@ function closeModal(){$('ov').classList.remove('show');clearInterval(poll);poll=
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 
 async function openAccounts(){
-  modal('<h2>Аккаунты</h2><p class="sub">Вход через твои подписки. API-ключи не нужны. Статус обновляется сам.</p><div id="cards"></div><div class="foot"><button class="btn" onclick="closeModal()">Готово</button></div>');
+  modal('<h2>Accounts</h2><p class="sub">Sign in with your subscriptions. No API keys needed. Status updates automatically.</p><div id="cards"></div><div class="foot"><button class="btn" onclick="closeModal()">Done</button></div>');
   await renderCards();clearInterval(poll);poll=setInterval(renderCards,2500);
 }
 async function renderCards(){
@@ -294,49 +451,46 @@ async function renderCards(){
   [S.providers,S.node]=await Promise.all([api().providers(),api().node()]);renderSide();
   let h='';
   if(!S.node&&Object.values(S.providers).some(p=>!p.installed))
-    h+=`<div class="banner"><div><b>Нужен Node.js.</b> Через него ставятся программы входа. После установки перезапусти приложение.</div><button class="btn pri" onclick="api().install_node()">Установить Node.js</button></div>`;
+    h+=`<div class="banner"><div><b>Node.js is required.</b> It is used to install the sign-in tools. Restart the app after installing.</div><button class="btn pri" onclick="api().install_node()">Install Node.js</button></div>`;
   for(const [k,p] of Object.entries(S.providers)){
-    const st=p.logged?['on','Подключено']:p.installed?['half','Нужен вход']:['','Не установлен'];
-    const btn=p.logged?`<button class="btn" onclick="doLogin('${k}')">Перезайти</button>`
-      :p.installed?`<button class="btn pri" onclick="doLogin('${k}')">Войти</button>`
-      :`<button class="btn pri" onclick="doInstall('${k}')" ${S.node?'':'disabled style="opacity:.5"'}>Установить</button>`;
-    h+=`<div class="card"><span class="ico" style="background:${P[k].c}">${P[k].ic}</span><div class="info"><div class="nm">${P[k].n}</div>
+    const st=p.logged?['on','Connected']:p.installed?['half','Sign-in needed']:['','Not installed'];
+    const btn=p.logged?`<button class="btn" onclick="doLogin('${k}')">Sign in again</button>`
+      :p.installed?`<button class="btn pri" onclick="doLogin('${k}')">Sign in</button>`
+      :`<button class="btn pri" onclick="doInstall('${k}')" ${S.node?'':'disabled style="opacity:.5"'}>Install</button>`;
+    h+=`<div class="card">${icoHtml(k)}<div class="info"><div class="nm">${P[k].n}</div>
       <div class="st"><span class="dot ${st[0]}"></span>${st[1]}</div>${hints[k]&&!p.logged?`<div class="hintx">${hints[k]}</div>`:''}</div>${btn}</div>`;
   }
   el.innerHTML=h;
 }
-async function doLogin(k){const ok=await api().login(k);hints[k]=ok?S.providers[k].hint:'Не удалось открыть окно входа.';renderCards()}
-async function doInstall(k){const ok=await api().install(k);hints[k]=ok?'Идёт установка в отдельном окне. Когда закончится, здесь появится кнопка «Войти».':'Не удалось открыть окно установки.';renderCards()}
+async function doLogin(k){const ok=await api().login(k);hints[k]=ok?S.providers[k].hint:'Could not open the sign-in window.';renderCards()}
+async function doInstall(k){const ok=await api().install(k);hints[k]=ok?'Installing in a separate window. When it finishes, a "Sign in" button will appear here.':'Could not open the install window.';renderCards()}
 
 async function openMemory(){
   const t=await api().get_memory();
-  modal(`<h2>Общая память</h2><p class="sub">Это видят все три ИИ в каждом чате: кто ты, твои проекты, как отвечать.</p><textarea id="mem"></textarea>
-  <div class="foot"><button class="btn" onclick="closeModal()">Отмена</button><button class="btn pri" onclick="saveMemory()">Сохранить</button></div>`);
+  modal(`<h2>Shared memory</h2><p class="sub">Every AI sees this in every chat: who you are, your projects, how to answer.</p><textarea id="mem"></textarea>
+  <div class="foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="saveMemory()">Save</button></div>`);
   $('mem').value=t;
 }
-async function saveMemory(){await api().save_memory($('mem').value);closeModal();toast('Память сохранена')}
+async function saveMemory(){await api().save_memory($('mem').value);closeModal();toast('Memory saved')}
 
 async function openSettings(){
   const s=await api().get_settings();
-  modal(`<h2>Настройки</h2><p class="sub">Пустое поле модели — модель по умолчанию из подписки.</p>
-  <div class="field"><label>Сколько последних сообщений видят ИИ</label><input id="hl" type="number" min="2" max="200" value="${s.history_limit}"></div>
-  <div class="field"><label>Таймаут ответа, секунд</label><input id="to" type="number" min="30" max="3600" value="${s.timeout}"></div>
-  <div class="field"><label>Модель Claude (например opus, sonnet)</label><input id="m_claude" value="${esc(s.models.claude||'')}" placeholder="по умолчанию"></div>
-  <div class="field"><label>Модель Gemini (например gemini-2.5-pro)</label><input id="m_gemini" value="${esc(s.models.gemini||'')}" placeholder="по умолчанию"></div>
-  <div class="field"><label>Модель ChatGPT / Codex</label><input id="m_chatgpt" value="${esc(s.models.chatgpt||'')}" placeholder="по умолчанию"></div>
-  <div class="foot"><button class="btn" onclick="api().open_folder()">Папка данных</button><div class="sp"></div><button class="btn" onclick="closeModal()">Отмена</button><button class="btn pri" onclick="saveSettings()">Сохранить</button></div>`);
+  modal(`<h2>Settings</h2><p class="sub">Models are chosen per participant in each chat (Participants button).</p>
+  <div class="field"><label>How many recent messages the AIs see</label><input id="hl" type="number" min="2" max="200" value="${s.history_limit}"></div>
+  <div class="field"><label>Answer timeout, seconds</label><input id="to" type="number" min="30" max="3600" value="${s.timeout}"></div>
+  <div class="foot"><button class="btn" onclick="api().open_folder()">Data folder</button><button class="btn" onclick="reloadModelsSettings()">Refresh model lists</button><div class="sp"></div><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="saveSettings()">Save</button></div>`);
 }
+async function reloadModelsSettings(){toast('Loading model lists…');S.models=await api().models(true);toast(S.models.online?'Model lists updated':'No internet, using saved lists')}
 async function saveSettings(){
-  await api().save_settings({history_limit:+$('hl').value||30,timeout:+$('to').value||600,
-    models:{claude:$('m_claude').value.trim(),gemini:$('m_gemini').value.trim(),chatgpt:$('m_chatgpt').value.trim()}});
-  closeModal();toast('Сохранено');
+  await api().save_settings({history_limit:+$('hl').value||30,timeout:+$('to').value||600});
+  closeModal();toast('Saved');
 }
 
 /* ---------- utils ---------- */
 function copy(t){
   (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(()=>{
     const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()});
-  toast('Скопировано');
+  toast('Copied');
 }
 $('messages').addEventListener('click',e=>{if(e.target.classList.contains('cp'))copy(e.target.closest('.code').querySelector('pre').innerText)});
 let tt;function toast(t){const el=$('toast');el.textContent=t;el.style.display='block';clearTimeout(tt);tt=setTimeout(()=>el.style.display='none',2200)}

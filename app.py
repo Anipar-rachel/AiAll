@@ -1,4 +1,4 @@
-import json, os, sys, shutil, subprocess, threading, time, uuid, webbrowser
+import json, os, re, sys, shutil, subprocess, threading, time, uuid, webbrowser, urllib.request
 from pathlib import Path
 import webview
 
@@ -8,6 +8,8 @@ CHATS = DATA / "chats"
 WORK = DATA / "workspace"
 MEMORY = DATA / "memory.md"
 SETTINGS = DATA / "settings.json"
+MODELS_CACHE = DATA / "models_cache.json"
+GEMINI_SYS = DATA / "gemini_system_settings.json"
 HOME = Path.home()
 WIN = os.name == "nt"
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -15,17 +17,33 @@ NEWCON = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
 
 PROVIDERS = {
     "claude": {"name": "Claude", "bin": "claude", "pkg": "@anthropic-ai/claude-code", "login": "claude",
-               "hint": "В открывшемся окне выбери вход через подписку Claude. Если сразу открылся чат, введи /login."},
+               "hint": "In the new window choose to sign in with your Claude subscription. If a chat opens instead, type /login."},
     "gemini": {"name": "Gemini", "bin": "gemini", "pkg": "@google/gemini-cli", "login": "gemini",
-               "hint": "В открывшемся окне выбери «Login with Google» и войди аккаунтом с подпиской."},
+               "hint": "In the new window choose \"Login with Google\" and use the account with your subscription."},
     "chatgpt": {"name": "ChatGPT", "bin": "codex", "pkg": "@openai/codex", "login": "codex login",
-                "hint": "Откроется браузер: нажми «Sign in with ChatGPT» и войди своим аккаунтом."},
+                "hint": "Your browser will open: click \"Sign in with ChatGPT\" and sign in."},
 }
 
-DEFAULT_SETTINGS = {"history_limit": 30, "timeout": 600, "target": "claude",
-                    "models": {"claude": "", "gemini": "", "chatgpt": ""}}
+# Official sources the model lists are pulled from
+MODEL_SOURCES = {
+    "claude": "https://raw.githubusercontent.com/anthropics/anthropic-sdk-python/main/src/anthropic/types/model_param.py",
+    "gemini": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/config/models.ts",
+    "chatgpt": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json",
+}
+BUILTIN_MODELS = {
+    "claude": [{"id": "", "name": "Default"}, {"id": "opus", "name": "Opus (latest)"},
+               {"id": "sonnet", "name": "Sonnet (latest)"}, {"id": "haiku", "name": "Haiku (latest)"}],
+    "gemini": [{"id": "", "name": "Default"}, {"id": "auto", "name": "Auto"}, {"id": "pro", "name": "Pro (latest)"},
+               {"id": "flash", "name": "Flash (latest)"}, {"id": "flash-lite", "name": "Flash-Lite (latest)"}],
+    "chatgpt": [{"id": "", "name": "Default"}],
+}
+MODELS_TTL = 6 * 3600
+
+DEFAULT_SETTINGS = {"history_limit": 30, "timeout": 600,
+                    "last_participants": [{"id": "p1", "provider": "claude", "model": "", "label": "Claude"}]}
 
 lock = threading.Lock()
+models_lock = threading.Lock()
 
 
 def now():
@@ -73,7 +91,6 @@ def write_json(path, data):
 def read_settings():
     s = dict(DEFAULT_SETTINGS)
     s.update(read_json(SETTINGS, {}))
-    s["models"] = {**DEFAULT_SETTINGS["models"], **(s.get("models") or {})}
     return s
 
 
@@ -87,16 +104,116 @@ def init_files():
     for d in (DATA, CHATS, WORK):
         d.mkdir(parents=True, exist_ok=True)
     if not MEMORY.exists():
-        MEMORY.write_text("# Общая память\n\nФакты обо мне и моих проектах, которые должны знать все ИИ.\n", encoding="utf-8")
+        MEMORY.write_text("# Shared memory\n\nFacts about me and my projects that every AI should know.\n", encoding="utf-8")
     sync_memory()
 
+
+# ---------------- models (online) ----------------
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "AIProfile"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def ver_key(mid):
+    m = re.search(r"-(\d+(?:[.-]\d+)?)", mid)
+    return float(m.group(1).replace("-", ".")) if m else 0.0
+
+
+def parse_claude(text):
+    ids = []
+    for mid in re.findall(r'"(claude-[a-z0-9-]+)"', text):
+        if re.search(r"-\d{8}$", mid) or "mythos" in mid or mid in ids:
+            continue
+        ids.append(mid)
+    out = []
+    for mid in ids:
+        parts = mid.split("-")[1:]
+        fam, ver = parts[0].capitalize(), ".".join(parts[1:])
+        out.append({"id": mid, "name": f"{fam} {ver}".strip()})
+    return out
+
+
+def parse_gemini(text):
+    ids = []
+    for mid in re.findall(r"export const \w+\s*=\s*'(gemini-[\w.\-]+)'", text):
+        if "embedding" in mid or "customtools" in mid or mid in ids:
+            continue
+        ids.append(mid)
+    ids.sort(key=ver_key, reverse=True)
+    return [{"id": mid, "name": " ".join(t.upper() if t in ("it",) else t.capitalize() for t in mid.split("-"))} for mid in ids]
+
+
+def parse_chatgpt(text):
+    ms = json.loads(text).get("models", [])
+    ms = [m for m in ms if m.get("visibility") == "list"]
+    ms.sort(key=lambda m: m.get("priority", 999))
+    out = []
+    for m in ms:
+        lv = [x.get("effort") if isinstance(x, dict) else x for x in m.get("supported_reasoning_levels") or []]
+        out.append({"id": m["slug"], "name": m.get("display_name") or m["slug"], "desc": m.get("description", ""),
+                    "efforts": [e for e in lv if e and e != "persistent"], "default_effort": m.get("default_reasoning_level", "")})
+    return out
+
+
+PARSERS = {"claude": parse_claude, "gemini": parse_gemini, "chatgpt": parse_chatgpt}
+
+
+def merge(pid, online):
+    seen, out = set(), []
+    for m in BUILTIN_MODELS[pid] + online:
+        if m["id"] not in seen:
+            seen.add(m["id"])
+            out.append(m)
+    return out
+
+
+def cached_models():
+    c = read_json(MODELS_CACHE, None)
+    if not c:
+        return {"updated": 0, "online": False, "models": {p: list(v) for p, v in BUILTIN_MODELS.items()}, "errors": {}}
+    return c
+
+
+def refresh_models():
+    with models_lock:
+        old = cached_models()
+        res = {"updated": time.time(), "online": True, "models": {}, "errors": {}}
+        for pid, url in MODEL_SOURCES.items():
+            try:
+                online = PARSERS[pid](fetch(url))
+                if not online:
+                    raise ValueError("empty list")
+                res["models"][pid] = merge(pid, online)
+            except Exception as e:
+                res["errors"][pid] = str(e)[:200]
+                res["models"][pid] = old["models"].get(pid) or list(BUILTIN_MODELS[pid])
+        res["online"] = len(res["errors"]) < len(MODEL_SOURCES)
+        if res["online"]:
+            write_json(MODELS_CACHE, res)
+        return res
+
+
+# ---------------- chats ----------------
 
 def chat_path(cid):
     return CHATS / f"{''.join(c for c in cid if c.isalnum())}.json"
 
 
+def normalize(c):
+    if not c.get("participants"):
+        c["participants"] = [{"id": p, "provider": p, "model": "", "label": PROVIDERS[p]["name"]} for p in PROVIDERS]
+    for m in c["messages"]:
+        if m["role"] == "assistant":
+            m.setdefault("pid", m.get("provider"))
+            m.setdefault("label", PROVIDERS.get(m.get("provider"), {}).get("name", "AI"))
+    return c
+
+
 def load_chat(cid):
-    return read_json(chat_path(cid), None) if cid else None
+    c = read_json(chat_path(cid), None) if cid else None
+    return normalize(c) if c else None
 
 
 def save_chat(c):
@@ -104,47 +221,84 @@ def save_chat(c):
     write_json(chat_path(c["id"]), c)
 
 
+def clean_parts(parts):
+    out = []
+    for p in parts or []:
+        if p.get("provider") in PROVIDERS:
+            eff = re.sub(r"[^a-z]", "", str(p.get("effort") or "").lower())
+            out.append({"id": str(p.get("id") or uuid.uuid4().hex[:6]), "provider": p["provider"],
+                        "model": re.sub(r"[^\w.\-]", "", str(p.get("model") or "")), "effort": eff,
+                        "label": str(p.get("label") or PROVIDERS[p["provider"]]["name"])})
+    return out or list(DEFAULT_SETTINGS["last_participants"])
+
+
 def title_from(text):
     t = " ".join(text.split())
-    return t[:48] + ("…" if len(t) > 48 else "") or "Новый чат"
+    return (t[:48] + ("…" if len(t) > 48 else "")) or "New chat"
 
 
-def build_prompt(messages, question, limit):
+def build_prompt(c, me, question, limit):
     lines = []
-    for m in messages[-limit:]:
-        who = "Пользователь" if m["role"] == "user" else PROVIDERS.get(m.get("provider"), {}).get("name", "ИИ")
-        if not m.get("error"):
-            lines.append(f"[{who}]: {m['text']}")
-    ctx = "\n\n".join(lines) or "(это начало разговора)"
-    return ("Ты один из трёх ИИ (Claude, Gemini, ChatGPT), которые ведут общий разговор с одним пользователем. "
-            "Ответы других ИИ помечены их именами, можешь на них опираться, спорить с ними или продолжать их работу. "
-            "Отвечай только на новый запрос.\n\n"
-            f"=== История разговора ===\n{ctx}\n\n=== Новый запрос пользователя ===\n{question}")
+    for m in c["messages"][-limit:]:
+        if m.get("error"):
+            continue
+        who = "User" if m["role"] == "user" else m.get("label", "AI")
+        lines.append(f"[{who}]: {m['text']}")
+    others = ", ".join(p["label"] for p in c["participants"] if p["id"] != me["id"]) or "nobody else"
+    ctx = "\n\n".join(lines) or "(this is the start of the conversation)"
+    return (f"You are \"{me['label']}\", one of several AI assistants in a shared group chat with one user. "
+            f"Other AIs in this chat: {others}. Their messages are labeled with their names; you may build on them, "
+            "correct them or disagree. Answer only the new request, in the user's language.\n\n"
+            f"=== Conversation so far ===\n{ctx}\n\n=== New request from the user ===\n{question}")
 
 
-def run_provider(pid, prompt, s):
+gemini_lock = threading.Lock()
+GEMINI_BUDGET = {"minimal": 512, "low": 2048, "medium": 8192, "high": 24576}
+
+
+def gemini_alias(model, effort):
+    """Gemini CLI has no effort flag: register a custom alias with a thinking setting and use it as the model."""
+    name = f"aip-{model}-{effort}"
+    if model.startswith("gemini-2"):
+        cfg, base = {"thinkingBudget": GEMINI_BUDGET.get(effort, 8192)}, "chat-base-2.5"
+    else:
+        cfg, base = {"thinkingLevel": effort.upper()}, "chat-base-3"
+    with gemini_lock:
+        data = read_json(GEMINI_SYS, {})
+        aliases = data.setdefault("modelConfigs", {}).setdefault("customAliases", {})
+        aliases[name] = {"extends": base, "modelConfig": {"model": model,
+                         "generateContentConfig": {"thinkingConfig": cfg}}}
+        write_json(GEMINI_SYS, data)
+    return name
+
+
+def run_provider(part, prompt, s):
+    pid, model = part["provider"], part.get("model", "").strip()
+    effort = part.get("effort", "").strip()
     p = PROVIDERS[pid]
     exe = which(p["bin"])
     if not exe:
-        return f"{p['name']} не установлен. Открой «Аккаунты» и нажми «Установить».", True
-    model = (s.get("models") or {}).get(pid, "").strip()
+        return f"{p['name']} is not installed. Open \"Accounts\" and click \"Install\".", True
     out_file = None
+    env = dict(os.environ, PATH=search_path())
     if pid == "claude":
-        cmd = [exe, "-p"] + (["--model", model] if model else [])
+        cmd = [exe, "-p"] + (["--model", model] if model else []) + (["--effort", effort] if effort else [])
     elif pid == "gemini":
+        if effort and model.startswith("gemini-"):
+            model = gemini_alias(model, effort)
+            env["GEMINI_CLI_SYSTEM_SETTINGS_PATH"] = str(GEMINI_SYS)
         cmd = [exe] + (["-m", model] if model else [])
     else:
         out_file = DATA / f"codex_{uuid.uuid4().hex[:8]}.txt"
         cmd = [exe, "exec", "--skip-git-repo-check", "--output-last-message", str(out_file)]
-        cmd += (["-m", model] if model else []) + ["-"]
-    env = dict(os.environ, PATH=search_path())
+        cmd += (["-m", model] if model else []) + (["-c", f"model_reasoning_effort={effort}"] if effort else []) + ["-"]
     try:
         r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            cwd=WORK, timeout=int(s["timeout"]), creationflags=NOWIN, env=env)
     except subprocess.TimeoutExpired:
-        return f"{p['name']} не ответил за {s['timeout']} с.", True
+        return f"{part['label']} did not answer within {s['timeout']} s.", True
     except Exception as e:
-        return f"Не удалось запустить {p['name']}: {e}", True
+        return f"Could not start {p['name']}: {e}", True
     text = ""
     if out_file and out_file.exists():
         text = out_file.read_text(encoding="utf-8", errors="replace").strip()
@@ -154,8 +308,9 @@ def run_provider(pid, prompt, s):
         return text, False
     err = (r.stderr or "").strip()[-2000:]
     if not logged_in(pid):
-        return f"Нет входа в {p['name']}. Открой «Аккаунты» и нажми «Войти».\n\n```\n{err}\n```", True
-    return f"Ошибка {p['name']} (код {r.returncode}):\n\n```\n{err or 'пустой ответ'}\n```", True
+        return f"Not signed in to {p['name']}. Open \"Accounts\" and click \"Sign in\".\n\n```\n{err}\n```", True
+    hint = "\n\nThis model or effort level may not be available on your plan. Try another one in Participants." if (model or effort) else ""
+    return f"{p['name']} error (code {r.returncode}):\n\n```\n{err or 'empty answer'}\n```{hint}", True
 
 
 def console(command):
@@ -182,7 +337,7 @@ class Api:
 
     def state(self):
         return {"providers": self.providers(), "chats": self.chats(), "settings": read_settings(),
-                "node": bool(which("node"))}
+                "node": bool(which("node")), "models": cached_models()}
 
     def providers(self):
         out = {}
@@ -194,12 +349,19 @@ class Api:
     def node(self):
         return bool(which("node"))
 
+    def models(self, force=False):
+        c = cached_models()
+        if force or time.time() - c.get("updated", 0) > MODELS_TTL:
+            return refresh_models()
+        return c
+
     def chats(self):
         res = []
         for f in CHATS.glob("*.json"):
             c = read_json(f, None)
             if c:
-                res.append({"id": c["id"], "title": c.get("title", "Чат"), "updated": c.get("updated", 0)})
+                provs = sorted({p["provider"] for p in c.get("participants") or []}, key=list(PROVIDERS).index)
+                res.append({"id": c["id"], "title": c.get("title", "Chat"), "updated": c.get("updated", 0), "providers": provs})
         return sorted(res, key=lambda x: -x["updated"])
 
     def chat(self, cid):
@@ -218,23 +380,41 @@ class Api:
             chat_path(cid).unlink(missing_ok=True)
         return True
 
-    def send(self, cid, text, target):
+    def set_participants(self, cid, parts):
+        parts = clean_parts(parts)
         s = read_settings()
-        s["target"] = target
+        s["last_participants"] = parts
         write_json(SETTINGS, s)
-        targets = list(PROVIDERS) if target == "all" else [target]
+        if cid:
+            with lock:
+                c = load_chat(cid)
+                if c:
+                    c["participants"] = parts
+                    save_chat(c)
+                    return c
+        return None
+
+    def send(self, cid, text, target, parts=None):
+        s = read_settings()
         with lock:
-            c = load_chat(cid) or {"id": uuid.uuid4().hex[:12], "title": title_from(text), "created": now(), "messages": []}
-            prompt = build_prompt(c["messages"], text, int(s["history_limit"]))
+            c = load_chat(cid)
+            if not c:
+                c = {"id": uuid.uuid4().hex[:12], "title": title_from(text), "created": now(),
+                     "participants": clean_parts(parts), "messages": []}
+            targets = c["participants"] if target == "all" else [p for p in c["participants"] if p["id"] == target]
+            if not targets:
+                targets = c["participants"][:1]
+            prompts = {p["id"]: build_prompt(c, p, text, int(s["history_limit"])) for p in targets}
             c["messages"].append({"role": "user", "text": text, "t": now()})
             save_chat(c)
-        for pid in targets:
-            threading.Thread(target=self._work, args=(c["id"], pid, prompt, s), daemon=True).start()
-        return {"id": c["id"], "title": c["title"], "targets": targets}
+        for p in targets:
+            threading.Thread(target=self._work, args=(c["id"], p, prompts[p["id"]], s), daemon=True).start()
+        return {"id": c["id"], "title": c["title"], "participants": c["participants"], "targets": [p["id"] for p in targets]}
 
-    def _work(self, cid, pid, prompt, s):
-        text, err = run_provider(pid, prompt, s)
-        msg = {"role": "assistant", "provider": pid, "text": text, "error": err, "t": now()}
+    def _work(self, cid, part, prompt, s):
+        text, err = run_provider(part, prompt, s)
+        msg = {"role": "assistant", "pid": part["id"], "provider": part["provider"], "label": part["label"],
+               "model": part.get("model", ""), "effort": part.get("effort", ""), "text": text, "error": err, "t": now()}
         with lock:
             c = load_chat(cid)
             if c:
@@ -246,10 +426,10 @@ class Api:
         return console(PROVIDERS[pid]["login"])
 
     def install(self, pid):
-        return console(f"npm install -g {PROVIDERS[pid]['pkg']} && echo. && echo Готово, вернись в AI Profile.")
+        return console(f"npm install -g {PROVIDERS[pid]['pkg']} && echo. && echo Done, go back to AI Profile.")
 
     def install_node(self):
-        if WIN and console("winget install -e --id OpenJS.NodeJS.LTS && echo. && echo Готово! Перезапусти AI Profile."):
+        if WIN and console("winget install -e --id OpenJS.NodeJS.LTS && echo. && echo Done! Restart AI Profile."):
             return True
         webbrowser.open("https://nodejs.org")
         return True

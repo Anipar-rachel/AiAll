@@ -1,14 +1,20 @@
 # AI Profile
 
-Claude, Gemini и ChatGPT в одном окне. Работает через подписки, общая история и общая память.
+Claude, Gemini and ChatGPT in one window, powered by your own subscriptions (no API keys).
 
-## Запуск
-1. Установи Python 3.10+ (галочка "Add Python to PATH").
-2. Двойной клик по `run.bat`. Если нужен .exe, запусти `build.bat`, он появится в `dist\AIProfile.exe`.
-3. В приложении открой «Аккаунты»:
-   - «Установить Node.js», если попросит (потом перезапусти приложение);
-   - «Установить» у каждой нейросети;
-   - «Войти»: откроется окно или браузер, войди своим аккаунтом. Статус обновится сам.
+## Features
+- Group chats: add any number of AIs to a chat, each with its own model (e.g. Claude Opus + Claude Sonnet + Gemini).
+- Every AI sees the whole conversation and can build on or correct the others.
+- Send to one participant or to everyone at once; "Ask X" button under each reply.
+- Effort level per AI (Claude, ChatGPT and Gemini thinking level).
+- Model lists are fetched online from official sources (Anthropic SDK, Gemini CLI, Codex) and cached.
+- Shared memory that every AI reads in every chat.
+- One-click install and sign-in for each CLI.
 
-## Где данные
-`%APPDATA%\AIProfile`: чаты (`chats\`), память (`memory.md`), настройки.
+## Getting started
+1. Install Python 3.10+ (check "Add Python to PATH").
+2. Run `run.bat`, or `build.bat` to get `dist\AIProfile.exe`.
+3. Open **Accounts**: install Node.js if asked, then click **Install** and **Sign in** for each AI.
+
+## Data
+Chats, memory, settings and the model cache live in `%APPDATA%\AIProfile`.
