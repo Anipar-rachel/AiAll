@@ -3,7 +3,7 @@ from pathlib import Path
 import webview
 import webchat
 
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 REPO = "Anipar-rachel/AiAll"
 INSTANCE_PORT = 47391
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -15,6 +15,9 @@ SETTINGS = DATA / "settings.json"
 MODELS_CACHE = DATA / "models_cache.json"
 ACCESS = DATA / "model_access.json"
 STATUS_CACHE = DATA / "status_cache.json"
+ACCOUNTS = DATA / "accounts.json"
+LIMITS = DATA / "limits.json"
+ACC_DIR = DATA / "accounts"
 HOME = Path.home()
 WIN = os.name == "nt"
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -108,14 +111,75 @@ def which(name):
     return shutil.which(name, path=search_path())
 
 
-def env():
+def env(extra=None):
     e = dict(os.environ, PATH=search_path(), NO_COLOR="1", FORCE_COLOR="0", TERM="dumb")
+    e.update(extra or {})
     return e
 
 
-def run(cmd, timeout=60, input=None):
+def run(cmd, timeout=60, input=None, extra_env=None):
     return subprocess.run(cmd, input=input, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          cwd=WORK, timeout=timeout, creationflags=NOWIN, env=env())
+                          cwd=WORK, timeout=timeout, creationflags=NOWIN, env=env(extra_env))
+
+
+# ---------------- accounts (several sign-ins per AI) ----------------
+# Claude Code keeps a sign-in in CLAUDE_CONFIG_DIR, Codex in CODEX_HOME: one folder per extra account.
+# Antigravity keeps its sign-in in the Windows credential store, so Gemini has one account.
+MULTI = {"claude": "CLAUDE_CONFIG_DIR", "chatgpt": "CODEX_HOME"}
+
+
+def load_accounts():
+    a = read_json(ACCOUNTS, {}) or {}
+    for pid in PROVIDERS:
+        lst = [x for x in a.get(pid, []) if x.get("id")]
+        if not any(x["id"] == "default" for x in lst):
+            lst.insert(0, {"id": "default", "name": "Main"})
+        a[pid] = lst if pid in MULTI else lst[:1]
+    return a
+
+
+def acc_dir(pid, acc):
+    return ACC_DIR / pid / re.sub(r"\W", "", acc)
+
+
+def acc_env(pid, acc):
+    if not acc or acc == "default" or pid not in MULTI:
+        return {}
+    d = acc_dir(pid, acc)
+    d.mkdir(parents=True, exist_ok=True)
+    return {MULTI[pid]: str(d)}
+
+
+def codex_home(acc="default"):
+    if acc and acc != "default":
+        return acc_dir("chatgpt", acc)
+    return Path(os.environ.get("CODEX_HOME", HOME / ".codex"))
+
+
+def claude_home(acc="default"):
+    return acc_dir("claude", acc) if acc and acc != "default" else HOME / ".claude"
+
+
+def save_limits(key, windows):
+    if not windows:
+        return
+    with models_lock:
+        lim = read_json(LIMITS, {}) or {}
+        lim[key] = {"updated": time.time(), "windows": windows}
+        write_json(LIMITS, lim)
+
+
+def win_name(minutes, fallback=""):
+    m = {300: "5-hour", 10080: "Weekly", 1440: "Daily", 43200: "Monthly"}
+    return m.get(int(minutes or 0), fallback or (f"{int(minutes) // 60} h" if minutes else "Limit"))
+
+
+def ts_seconds(v):
+    try:
+        v = float(v)
+        return v / 1000 if v > 1e11 else v
+    except Exception:
+        return None
 
 
 def clean_err(text):
@@ -133,12 +197,12 @@ def jwt_payload(token):
         return {}
 
 
-def codex_auth():
-    return read_json(Path(os.environ.get("CODEX_HOME", HOME / ".codex")) / "auth.json", None)
+def codex_auth(acc="default"):
+    return read_json(codex_home(acc) / "auth.json", None)
 
 
-def codex_plan():
-    a = codex_auth() or {}
+def codex_plan(acc="default"):
+    a = codex_auth(acc) or {}
     tok = (a.get("tokens") or {}).get("id_token") or ""
     if isinstance(tok, dict):
         tok = tok.get("raw_jwt", "")
@@ -146,13 +210,16 @@ def codex_plan():
     return p.get("chatgpt_plan_type") or ""
 
 
-def claude_creds():
-    return read_json(HOME / ".claude" / ".credentials.json", None)
+def claude_creds(acc="default"):
+    return read_json(claude_home(acc) / ".credentials.json", None)
 
 
-def claude_quick_logged():
-    if claude_creds():
+def claude_quick_logged(acc="default"):
+    if claude_creds(acc):
         return True
+    if acc and acc != "default":
+        j = claude_home(acc) / ".claude.json"
+        return j.exists() and "oauthAccount" in j.read_text(encoding="utf-8", errors="ignore")
     j = HOME / ".claude.json"
     try:
         return j.exists() and "oauthAccount" in j.read_text(encoding="utf-8", errors="ignore")
@@ -234,9 +301,10 @@ def pretty_slug(s):
     return " ".join(t.upper() if len(t) <= 2 and not t.isdigit() else t.capitalize() for t in s.split("-"))
 
 
-def full_status(pid):
+def full_status(pid, acc="default"):
     """Slow check (runs programs): version, latest version, sign-in and plan."""
     p = PROVIDERS[pid]
+    xe = acc_env(pid, acc)
     exe = which(p["bin"])
     st = {"installed": bool(exe), "logged": False, "plan": "", "version": "", "latest": "", "checked": time.time()}
     if not exe:
@@ -249,20 +317,20 @@ def full_status(pid):
         st["latest"] = npm_latest(p["npm"])
     if pid == "claude":
         try:
-            r = run([exe, "auth", "status", "--json"], 30)
+            r = run([exe, "auth", "status", "--json"], 30, extra_env=xe)
             j = json.loads(r.stdout)
             st["logged"] = bool(j.get("loggedIn", r.returncode == 0))
             sub = j.get("subscriptionType") or j.get("subscription") or ""
             st["plan"] = f"Claude {sub.capitalize()}" if sub and "claude" not in sub.lower() else sub
         except Exception:
-            st["logged"] = claude_quick_logged()
+            st["logged"] = claude_quick_logged(acc)
         if not st["plan"]:
-            sub = ((claude_creds() or {}).get("claudeAiOauth") or {}).get("subscriptionType", "")
+            sub = ((claude_creds(acc) or {}).get("claudeAiOauth") or {}).get("subscriptionType", "")
             st["plan"] = f"Claude {sub.capitalize()}" if sub else ""
         st["limited"] = st["logged"] and (not st["plan"] or "free" in st["plan"].lower())
     elif pid == "chatgpt":
-        st["logged"] = bool(codex_auth())
-        plan = codex_plan()
+        st["logged"] = bool(codex_auth(acc))
+        plan = codex_plan(acc)
         st["plan_id"] = plan
         st["plan"] = PLAN_NAMES.get(plan, plan.capitalize() if plan else "")
         st["limited"] = plan == "free"
@@ -432,6 +500,7 @@ def clean_parts(parts):
             out.append({"id": re.sub(r"\W", "", str(p.get("id") or "")) or uuid.uuid4().hex[:6], "provider": p["provider"],
                         "model": re.sub(r"[^\w.\-]", "", str(p.get("model") or "")),
                         "effort": re.sub(r"[^a-z]", "", str(p.get("effort") or "").lower()),
+                        "account": re.sub(r"\W", "", str(p.get("account") or "")) or "default",
                         "label": str(p.get("label") or PROVIDERS[p["provider"]]["name"])[:80],
                         "parent": re.sub(r"\W", "", str(p.get("parent") or ""))})
     ids = {p["id"] for p in out}
@@ -470,27 +539,65 @@ def build_prompt(c, me, question, limit):
     return (head + f"=== Conversation so far ===\n{ctx}" + tail)[-MAX_PROMPT:]
 
 
-def codex_served_model(since):
-    """Codex writes each run to ~/.codex/sessions/.../rollout-*.jsonl with the model that actually ran."""
-    root = Path(os.environ.get("CODEX_HOME", HOME / ".codex")) / "sessions"
+def codex_session_info(since, acc="default"):
+    """Codex writes each run to <CODEX_HOME>/sessions/.../rollout-*.jsonl: the model that actually ran
+    and the plan's rate-limit windows (used %, reset time)."""
+    root = codex_home(acc) / "sessions"
     try:
         files = [f for f in root.rglob("rollout-*.jsonl") if f.stat().st_mtime >= since - 2]
     except Exception:
-        return ""
+        return "", []
     for f in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)[:3]:
+        model, limits = "", None
         try:
-            model = ""
             for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
-                if '"model"' in line:
-                    j = json.loads(line)
-                    pl = j.get("payload") if isinstance(j.get("payload"), dict) else j
-                    if isinstance(pl, dict) and pl.get("model"):
-                        model = pl["model"]
-            if model:
-                return model
+                if '"model"' not in line and '"rate_limits"' not in line:
+                    continue
+                j = json.loads(line)
+                pl = j.get("payload") if isinstance(j.get("payload"), dict) else j
+                if not isinstance(pl, dict):
+                    continue
+                if pl.get("model"):
+                    model = pl["model"]
+                if isinstance(pl.get("rate_limits"), dict):
+                    limits = pl["rate_limits"]
         except Exception:
             continue
-    return ""
+        wins = []
+        for k in ("primary", "secondary"):
+            w = (limits or {}).get(k)
+            if isinstance(w, dict) and w.get("used_percent") is not None:
+                wins.append({"name": win_name(w.get("window_minutes"), k.capitalize()), "used": round(float(w["used_percent"]), 1),
+                             "resets_at": ts_seconds(w.get("resets_at"))})
+        if model or wins:
+            return model, wins
+    return "", []
+
+
+def claude_stream(stdout):
+    """Parse claude -p --output-format stream-json: final result object and rate_limit_event windows."""
+    result, wins = None, {}
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            j = json.loads(line)
+        except Exception:
+            continue
+        if j.get("type") == "result":
+            result = j
+        elif j.get("type") == "rate_limit_event":
+            info = j.get("rate_limit_info") or j
+            kind = str(info.get("rateLimitType") or info.get("rate_limit_type") or "limit")
+            name = {"five_hour": "5-hour", "seven_day": "Weekly", "seven_day_opus": "Weekly (Opus)",
+                    "seven_day_sonnet": "Weekly (Sonnet)"}.get(kind, kind.replace("_", " ").capitalize())
+            used = info.get("utilization", info.get("used_percentage"))
+            if used is not None:
+                used = float(used) * (100 if float(used) <= 1 else 1)
+            wins[name] = {"name": name, "used": round(used, 1) if used is not None else None,
+                          "status": info.get("status", ""), "resets_at": ts_seconds(info.get("resetsAt") or info.get("resets_at"))}
+    return result, list(wins.values())
 
 
 def effName(e):
@@ -499,13 +606,15 @@ def effName(e):
 
 def run_provider(part, prompt, s):
     pid, model, effort = part["provider"], part.get("model", "").strip(), part.get("effort", "").strip()
+    acc = part.get("account") or "default"
+    xe = acc_env(pid, acc)
     p = PROVIDERS[pid]
     exe = which(p["bin"])
     if not exe:
         return f"{p['tool']} is not installed. Open Accounts and click Install.", True, ""
     out_file, served, started = None, "", time.time()
     if pid == "claude":
-        cmd = [exe, "-p", "--output-format", "json"] + (["--model", model] if model else []) + (["--effort", effort] if effort else [])
+        cmd = [exe, "-p", "--output-format", "stream-json", "--verbose"] + (["--model", model] if model else []) + (["--effort", effort] if effort else [])
         stdin = prompt
     elif pid == "gemini":
         margs = agy_model_args(model, effort)
@@ -519,7 +628,7 @@ def run_provider(part, prompt, s):
         cmd += (["-m", model] if model else []) + (["-c", f"model_reasoning_effort={effort}"] if effort else []) + ["-"]
         stdin = prompt
     try:
-        r = run(cmd, int(s["timeout"]), stdin)
+        r = run(cmd, int(s["timeout"]), stdin, xe)
     except subprocess.TimeoutExpired:
         return f"{part['label']} did not answer within {s['timeout']} s.", True, ""
     except Exception as e:
@@ -528,10 +637,14 @@ def run_provider(part, prompt, s):
     if out_file and out_file.exists():
         text = out_file.read_text(encoding="utf-8", errors="replace").strip()
         out_file.unlink(missing_ok=True)
-        served = codex_served_model(started)
+        served, wins = codex_session_info(started, acc)
+        save_limits(f"{pid}@{acc}", wins)
     elif pid == "claude":
         try:
-            j = json.loads(r.stdout)
+            j, wins = claude_stream(r.stdout)
+            save_limits(f"{pid}@{acc}", wins)
+            if j is None:
+                j = json.loads(r.stdout)
             mu = j.get("modelUsage") or {}
             served = max(mu, key=lambda k: (mu[k] or {}).get("outputTokens", 0) if isinstance(mu[k], dict) else 0) if mu else (j.get("model") or "")
             if j.get("is_error") or j.get("subtype", "success") != "success":
@@ -660,7 +773,8 @@ class Api:
         except Exception:
             self._app_latest = ""
         for pid in PROVIDERS:
-            self._refresh_status(pid)
+            for a in load_accounts()[pid]:
+                self._refresh_status(pid, a["id"])
         self._js("window.onStatus && window.onStatus()")
         # Claude has no list of plan models: test them once per plan (one tiny request per model)
         st = self._status.get("claude", {})
@@ -668,9 +782,9 @@ class Api:
         if st.get("logged") and st.get("plan") and checked != st.get("plan"):
             self.check_access("claude", efforts=False)
 
-    def _refresh_status(self, pid):
+    def _refresh_status(self, pid, acc="default"):
         try:
-            self._status[pid] = full_status(pid)
+            self._status[pid if acc == "default" else f"{pid}@{acc}"] = full_status(pid, acc)
             write_json(STATUS_CACHE, self._status)
         except Exception:
             pass
@@ -693,16 +807,18 @@ class Api:
         return ok
 
     # ----- jobs (install / sign in / update) run hidden, progress shown in the app -----
-    def _job(self, pid, kind, cmd, shell=False):
-        if self._jobs.get(pid, {}).get("state") == "running":
+    def _job(self, pid, kind, cmd, shell=False, acc="default"):
+        key = pid if acc == "default" else f"{pid}@{acc}"
+        if self._jobs.get(key, {}).get("state") == "running":
             return False
         job = {"kind": kind, "state": "running", "msg": "Starting…"}
-        self._jobs[pid] = job
+        self._jobs[key] = job
+        xe = acc_env(pid, acc) if pid in PROVIDERS else {}
 
         def work():
             try:
                 pr = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                      text=True, encoding="utf-8", errors="replace", cwd=WORK, env=env(),
+                                      text=True, encoding="utf-8", errors="replace", cwd=WORK, env=env(xe),
                                       creationflags=NOWIN, shell=shell)
                 for line in pr.stdout:
                     line = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", line).strip()
@@ -715,7 +831,8 @@ class Api:
             except Exception as e:
                 job["state"], job["msg"] = "error", str(e)[:200]
             self._quick.pop(pid, None)
-            self._refresh_status(pid)
+            if pid in PROVIDERS:
+                self._refresh_status(pid, acc)
             self._js("window.onStatus && window.onStatus()")
 
         threading.Thread(target=work, daemon=True).start()
@@ -736,14 +853,60 @@ class Api:
     def update(self, pid):
         return self.install(pid)
 
-    def login(self, pid):
+    def login(self, pid, acc="default"):
         exe = which(PROVIDERS[pid]["bin"])
         if not exe:
             return False
-        return self._job(pid, "login", [exe] + PROVIDERS[pid]["login"])
+        return self._job(pid, "login", [exe] + PROVIDERS[pid]["login"], acc=acc or "default")
 
-    def cancel(self, pid):
-        self._jobs.pop(pid, None)
+    def cancel(self, pid, acc="default"):
+        self._jobs.pop(pid if acc in ("", "default") else f"{pid}@{acc}", None)
+        return True
+
+    # ----- accounts -----
+    def add_account(self, pid, name):
+        if pid not in MULTI:
+            return None
+        a = load_accounts()
+        acc = {"id": "a" + uuid.uuid4().hex[:6], "name": (name or "").strip()[:40] or f"Account {len(a[pid]) + 1}"}
+        a[pid].append(acc)
+        write_json(ACCOUNTS, a)
+        acc_env(pid, acc["id"])
+        return acc
+
+    def rename_account(self, pid, acc, name):
+        a = load_accounts()
+        for x in a[pid]:
+            if x["id"] == acc and name.strip():
+                x["name"] = name.strip()[:40]
+        write_json(ACCOUNTS, a)
+        return True
+
+    def remove_account(self, pid, acc):
+        if acc == "default":
+            return False
+        a = load_accounts()
+        a[pid] = [x for x in a[pid] if x["id"] != acc]
+        write_json(ACCOUNTS, a)
+        shutil.rmtree(acc_dir(pid, acc), ignore_errors=True)
+        self._status.pop(f"{pid}@{acc}", None)
+        return True
+
+    def check_limits(self, pid, acc="default"):
+        """Limits come with each answer; this sends one tiny request to refresh them."""
+        key = pid if acc == "default" else f"{pid}@{acc}"
+        if pid not in MULTI or self._jobs.get(key, {}).get("state") == "running":
+            return False
+        job = {"kind": "limits", "state": "running", "msg": "Checking limits…"}
+        self._jobs[key] = job
+
+        def work():
+            text, err, _ = run_provider({"provider": pid, "model": "", "effort": "", "label": "check", "account": acc},
+                                        "Reply with just: OK", {"timeout": 120})
+            job["state"], job["msg"] = ("error", text[:200]) if err else ("ok", "Limits updated")
+            self._js("window.onStatus && window.onStatus()")
+
+        threading.Thread(target=work, daemon=True).start()
         return True
 
     def install_node(self):
@@ -817,6 +980,23 @@ class Api:
                         "update": bool(inst and ver and latest and newer(latest, ver)), "job": self._jobs.get(pid),
                         "limited": st.get("limited", False),
                         "needs_node": bool(p["npm"]) and not which("npm")}
+        accs, lim = load_accounts(), read_json(LIMITS, {}) or {}
+        for pid in PROVIDERS:
+            lst = []
+            for a in accs[pid]:
+                key = pid if a["id"] == "default" else f"{pid}@{a['id']}"
+                st = self._status.get(key, {})
+                if a["id"] == "default":
+                    logged = out[pid]["logged"]
+                elif pid == "claude":
+                    logged = out[pid]["installed"] and claude_quick_logged(a["id"])
+                else:
+                    logged = out[pid]["installed"] and bool(codex_auth(a["id"]))
+                lst.append({"id": a["id"], "name": a["name"], "logged": logged, "plan": st.get("plan", ""),
+                            "limited": st.get("limited", False), "job": self._jobs.get(key),
+                            "limits": lim.get(f"{pid}@{a['id']}")})
+            out[pid]["accounts"] = lst
+            out[pid]["multi"] = pid in MULTI
         out["_node"] = {"job": self._jobs.get("node"), "installed": bool(which("npm"))}
         return out
 

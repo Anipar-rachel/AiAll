@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+- Several accounts per AI: add extra Claude and ChatGPT accounts in Accounts; each signs in separately (Claude Code via `CLAUDE_CONFIG_DIR`, Codex via `CODEX_HOME`, one folder per account). Gemini keeps one account (Antigravity uses the Windows credential store).
+- Each participant can use any signed-in account ("Account" in Participants); labels show the account name.
+- Usage limits per account: 5-hour and weekly windows with % used and reset time, taken from each answer (Claude Code `rate_limit_event`, Codex session log). "Limits" button refreshes them with one tiny request. Antigravity doesn't report limits.
+- Sidebar shows the highest usage per AI, orange from 70%, red from 90%.
+- Claude now runs with `--output-format stream-json --verbose` to receive the limit events.
+
 ## 0.12.0
 - Math formulas are rendered: `$$…$$`, `\[…\]`, `$…$` and `\(…\)` via KaTeX, bundled in `ui/katex` so it works offline. Code and prices like "$5" are left alone.
 - Copy and Edit buttons under your own messages; Copy inside expanded team rows.

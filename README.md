@@ -21,6 +21,9 @@ Claude, Gemini and ChatGPT in one window, powered by your own subscriptions (no 
 2. Run `run.bat`, or `build.bat` to get `dist\AIProfile.exe`.
 3. Open **Accounts** and click **Install** and **Sign in** for each AI.
 
+## Accounts and limits
+Add more Claude or ChatGPT accounts in **Accounts** and pick an account per participant. Usage limits (5-hour and weekly, % used, reset time) are shown per account; they update with every answer or with the **Limits** button. Use accounts you own: making extra accounts to get around a service's limits can break its terms.
+
 ## Team mode
 Choose **Team** in the message menu. The lead AI splits the task and gives parts to the AIs that report to it (set "Reports to" in Participants); those can manage their own reports. The lead answers when the work is done. Limits for rounds and requests are in Settings.
 

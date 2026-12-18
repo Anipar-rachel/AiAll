@@ -233,6 +233,25 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
 .msg.user .bubble{user-select:text}
 .ubar button{font-size:12.5px;color:var(--muted);padding:4px 8px;border-radius:7px;display:flex;gap:5px;align-items:center}
 .ubar button:hover{background:#2e2d2b;color:var(--text)}
+.card{flex-wrap:wrap}
+.accs{flex-basis:100%;margin-top:4px;border-top:1px solid var(--line);padding-top:6px}
+.acc{display:flex;align-items:center;gap:12px;padding:8px 2px;border-bottom:1px dashed #3a3936}
+.acc:last-of-type{border-bottom:0}
+.acc .an{min-width:120px;font-size:13.5px;font-weight:500;display:flex;flex-direction:column;gap:2px}
+.acc .an small{font-weight:400;color:var(--muted);font-size:12px;display:flex;align-items:center;gap:6px}
+.lims{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.lim{display:grid;grid-template-columns:90px 1fr 42px;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.lim .lb{height:7px;border-radius:5px;background:#3a3a37;overflow:hidden}
+.lim .lb i{display:block;height:100%;border-radius:5px;background:var(--ok)}
+.lim .lb i.w{background:var(--warn)}.lim .lb i.b{background:var(--bad)}
+.lim .pc{text-align:right;color:#d6d5d0}
+.lim .rs{grid-column:2/4;margin-top:-4px;font-size:11px;color:var(--faint)}
+.nolim{font-size:12px;color:var(--faint)}
+.acc .ab{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.btn.sm{padding:5px 10px;font-size:12.5px;border-radius:8px}
+.addacc{margin-top:8px;display:flex;align-items:center;gap:10px}
+.addacc .note2{font-size:11.5px;color:var(--faint);flex:1}
+.prow select.ac{flex:0 0 110px}
 #toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:#3a3a37;border:1px solid var(--line2);padding:10px 18px;border-radius:12px;display:none;z-index:40;box-shadow:0 8px 24px #0006;font-size:13.5px}
 </style>
 </head>
@@ -347,7 +366,7 @@ async function init(){
 window.onStatus=async()=>{S.providers=await api().providers();S.models=await api().models(false);try{S.app=await api().app_info();renderVer()}catch(e){};renderHeader();renderSide();if($('cards'))renderCards();if($('prows'))renderPartEditor()};
 
 function renderVer(){const a=S.app||{};$('ver').innerHTML=`AI Profile v${esc(a.version||S.version||'')}${a.update?` · <button onclick="api().open_repo()">v${esc(a.latest)} available</button>`:''}`}
-const unavailable=p=>{const m=modelOf(p);return !!(m&&m.available===false)};
+const unavailable=p=>{if(p.account&&p.account!=='default')return false;const m=modelOf(p);return !!(m&&m.available===false)};
 
 /* ---------- markdown ---------- */
 function inline(s){
@@ -411,7 +430,8 @@ function renderSide(){
     cl.appendChild(d);
   }
   $('acct').innerHTML=['claude','gemini','chatgpt'].map(k=>{const p=S.providers[k]||{};const run=p.job&&p.job.state==='running';
-    return `<span class="pill"><span class="dot ${run?'run':p.logged?'on':p.installed?'half':''}"></span>${NAME[k]}</span>`}).join('');
+    const ws=(p.accounts||[]).flatMap(a=>(a.limits&&a.limits.windows)||[]).filter(w=>w.used!=null);const mx=ws.length?Math.round(Math.max(...ws.map(w=>w.used))):null;
+    return `<span class="pill" title="${ws.map(w=>w.name+': '+Math.round(w.used)+'% used').join('\n')||'Limits: no data yet'}"><span class="dot ${run?'run':p.logged?(mx>=90?'':'on'):p.installed?'half':''}" style="${mx>=90?'background:var(--bad)':mx>=70?'background:var(--warn)':''}"></span>${NAME[k]}${mx!=null?` <span style="color:var(--faint)">${mx}%</span>`:''}</span>`}).join('');
 }
 async function refreshChats(){S.chats=await api().chats();renderSide();const c=S.chats.find(x=>x.id===cur);if(c&&chat){chat.title=c.title;$('chatTitle').textContent=c.title}}
 async function renameChat(id,old){const t=await askText('Rename chat',old);if(t){await api().rename_chat(id,t);refreshChats()}}
@@ -470,7 +490,8 @@ async function send(){
   if(na.length===tg.length){toast(`${na.map(p=>p.label).join(', ')}: not in your plan. Change the model.`);openParticipants();return}
   if(na.length)toast(`Skipped (not in your plan): ${na.map(p=>p.label).join(', ')}`);
   tg=tg.filter(p=>!unavailable(p));
-  const bad=tg.filter(p=>p.model!=='web'&&!S.providers[p.provider]?.logged);
+  const accLogged=p=>{const st=S.providers[p.provider]||{};if(!p.account||p.account==='default')return st.logged;const a=(st.accounts||[]).find(x=>x.id===p.account);return !!(a&&a.logged)};
+  const bad=tg.filter(p=>p.model!=='web'&&!accLogged(p));
   if(bad.length&&bad.length===tg.length){toast('Sign in first: '+[...new Set(bad.map(p=>NAME[p.provider]))].join(', '));openAccounts();return}
   input.value='';grow();
   const r=await api().send(cur,text,target,draft);
@@ -549,7 +570,7 @@ function toggleMenu(e){
   e&&e.stopPropagation();const m=$('menu');
   if(m.style.display==='block'&&e&&e.type==='click'&&e.currentTarget===$('pick')){m.style.display='none';return}
   const ps=parts();
-  let h=ps.map(p=>{const st=S.providers[p.provider]||{};const bad=unavailable(p);const s=bad?'Not in your plan · change model':p.model==='web'?'Manual · '+SITE[p.provider]:st.logged?(st.plan||'Connected'):st.installed?'Sign-in needed':'Not installed';
+  let h=ps.map(p=>{const st=S.providers[p.provider]||{};const bad=unavailable(p);const ac=(st.accounts||[]).find(a=>a.id===(p.account||'default'));const s=bad?'Not in your plan · change model':p.model==='web'?'Manual · '+SITE[p.provider]:ac&&ac.id!=='default'?(ac.logged?ac.name+' · '+(ac.plan||'Connected'):ac.name+' · not signed in'):st.logged?(st.plan||'Connected'):st.installed?'Sign-in needed':'Not installed';
     return `<button class="mi ${bad?'bad':''}" data-k="${esc(p.id)}">${av(p.provider)}<span><div>${esc(p.label)}</div><div class="s">${esc(s)}</div></span>${p.id===target?`<span class="ck">${I('check',16)}</span>`:''}</button>`}).join('');
   const auto=ps.filter(p=>p.model!=='web');
   if(auto.length>1){const ld=teamLead();h+=`<button class="mi" data-k="team"><span class="av" style="background:var(--all)">${I('team',15)}</span><span><div>Team</div><div class="s">${esc(ld?ld.label:'')} leads and gives tasks to the others</div></span>${target==='team'?`<span class="ck">${I('check',16)}</span>`:''}</button>`}
@@ -624,7 +645,8 @@ async function persistParts(){const c=await api().set_participants(cur,parts());
 function relabel(list){
   const base=list.map(p=>p.model==='web'?`${NAME[p.provider]} (web)`:p.model?`${NAME[p.provider]} · ${modelName(p.provider,p.model)}`:NAME[p.provider]);
   const cnt={},seen={};base.forEach(b=>cnt[b]=(cnt[b]||0)+1);
-  list.forEach((p,i)=>{const b=base[i];seen[b]=(seen[b]||0)+1;p.label=cnt[b]>1?`${b} #${seen[b]}`:b});
+  list.forEach((p,i)=>{const b=base[i];seen[b]=(seen[b]||0)+1;p.label=cnt[b]>1?`${b} #${seen[b]}`:b;
+    if(p.account&&p.account!=='default'){const a=((S.providers[p.provider]||{}).accounts||[]).find(x=>x.id===p.account);if(a)p.label+=` (${a.name})`}});
   return list;
 }
 function openParticipants(){
@@ -658,13 +680,16 @@ function renderPartEditor(){
     <select class="md2" onchange="editParts[${i}].model=this.value;fixEffort(editParts[${i}]);renderPartEditor()">${optionsFor(p)}</select>
     ${lv.length?`<select class="ef" title="Effort level" onchange="editParts[${i}].effort=this.value">${['',...lv].map(x=>`<option value="${x}" ${(p.effort||'')===x?'selected':''}>${x?effName(x)+' effort':'Default effort'}</option>`).join('')}</select>`
       :`<select class="ef" disabled><option>${p.model==='web'?'Set on the website':'No effort setting'}</option></select>`}
-    ${rt}<button class="ib" title="Remove" onclick="removePart(${i})">${I('x',16)}</button></div>${bad?`<div class="badline">${esc(modelName(p.provider,p.model))} is not in your plan. Pick another model.</div>`:''}`}).join('')
+    ${accSelect(p,i)}${rt}<button class="ib" title="Remove" onclick="removePart(${i})">${I('x',16)}</button></div>${bad?`<div class="badline">${esc(modelName(p.provider,p.model))} is not in your plan. Pick another model.</div>`:''}`}).join('')
     :'<div class="noparts">Nobody here yet. Add at least one AI above.</div>');
   const mm=S.models,t=mm.updated?new Date(mm.updated*1000).toLocaleString():'never';
   const g=S.providers.gemini||{};
   const hasGpt=editParts.some(p=>p.provider==='chatgpt');
   $('mstat').innerHTML=`<span>Model lists from official sources, updated ${t}.${g.logged?'':' Sign in to Gemini to load its models.'}${hasGpt?' ChatGPT runs through Codex, so you see Codex models (Astra, Sol, Terra, Luna) that your ChatGPT plan includes; chatgpt.com shows its own, shorter list.':''}</span><button class="link" onclick="reloadModels()">Refresh</button>`;
 }
+function accSelect(p,i){const accs=((S.providers[p.provider]||{}).accounts||[]).filter(a=>a.logged||a.id===(p.account||'default'));
+  if(accs.length<2||p.model==='web')return'';
+  return `<select class="ac" title="Account" onchange="editParts[${i}].account=this.value">${accs.map(a=>`<option value="${esc(a.id)}" ${(p.account||'default')===a.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select>`}
 function isBelow(q,p){let c=q,g=0;while(c&&c.parent&&g++<20){if(c.parent===p.id)return true;c=editParts.find(x=>x.id===c.parent)}return false}
 function setParent(i,v){editParts[i].parent=v;renderPartEditor()}
 function removePart(i){const id=editParts[i].id,up=editParts[i].parent||'';editParts.splice(i,1);editParts.forEach(p=>{if(p.parent===id)p.parent=up});renderPartEditor()}
@@ -715,10 +740,34 @@ function renderCards(){
       ${p.limited&&k==='claude'?'<div class="warnline">Free plan: Claude Code needs Pro or Max. Use the "Web chat (manual)" model for Claude.</div>':''}
       ${p.limited&&k==='chatgpt'?'<div class="warnline">Free plan: only some models work in Codex; others are greyed out. "Web chat (manual)" works with everything.</div>':''}
       ${k==='gemini'&&!p.installed?'<div class="job" style="color:var(--faint)">Google moved subscription access from Gemini CLI to Antigravity CLI.</div>':''}
-      </div><div class="btns">${btn}</div></div>`;
+      </div><div class="btns">${btn}</div>${p.logged||(p.accounts||[]).length>1?accountsHtml(k,p):''}</div>`;
   }
   el.innerHTML=h;
 }
+function resetIn(ts){if(!ts)return'';const d=ts*1000-Date.now();if(d<=0)return'resets soon';const h=Math.floor(d/36e5),m=Math.floor(d%36e5/6e4);
+  return 'resets in '+(h>=48?Math.round(h/24)+' days':h?h+' h '+m+' min':m+' min')}
+function limitsHtml(L,k){
+  if(!L||!L.windows||!L.windows.length)return `<div class="nolim">${k==='gemini'?'Antigravity CLI does not report limits.':'No data yet — limits arrive with each answer.'}</div>`;
+  const ago=Math.round((Date.now()/1000-L.updated)/60);
+  return L.windows.map(w=>{const u=w.used==null?null:Math.min(100,w.used),c=u==null?'':u>=90?'b':u>=70?'w':'';
+    const st=w.status&&/reject|exceed|limit/i.test(w.status)?' · limit reached':'';
+    return `<div class="lim"><span>${esc(w.name)}</span><span class="lb"><i class="${c}" style="width:${u==null?(st?100:0):u}%"></i></span><span class="pc">${u==null?(w.status||'—'):Math.round(u)+'%'}</span><span class="rs">${resetIn(w.resets_at)}${st}${ago>1?` · checked ${ago<60?ago+' min':Math.round(ago/60)+' h'} ago`:''}</span></div>`}).join('');
+}
+function accountsHtml(k,p){
+  const accs=p.accounts||[];if(!p.installed)return'';
+  let h=`<div class="accs">`+accs.map(a=>{const run=a.job&&a.job.state==='running';
+    return `<div class="acc"><div class="an">${esc(a.name)}<small><span class="dot ${run?'run':a.logged?'on':''}"></span>${a.logged?(esc(a.plan)||'Connected'):'Not signed in'}</small></div>
+      <div class="lims">${a.logged?limitsHtml(a.limits,k):'<div class="nolim">Sign in to use this account.</div>'}${a.job&&a.id!=='default'?`<div class="nolim">${run?'<span class="spin" style="display:inline-block;vertical-align:-3px"></span> ':''}${esc(a.job.kind==='login'&&run?'Finish signing in in your browser… ':'')}${esc(a.job.msg||'')}</div>`:''}${a.id==='default'&&a.job&&a.job.kind==='limits'?`<div class="nolim">${esc(a.job.msg||'')}</div>`:''}</div>
+      <div class="ab">${p.multi&&a.logged&&!run?`<button class="btn sm ghost" title="Sends one tiny request" onclick="accAct('check_limits','${k}','${a.id}')">${I('refresh',13)}Limits</button>`:''}
+      ${a.id!=='default'?(a.logged?'':`<button class="btn sm pri" onclick="accAct('login','${k}','${a.id}')">Sign in</button>`)+`<button class="btn sm ghost" onclick="renameAcc('${k}','${a.id}','${esc(a.name)}')">${I('edit',13)}</button><button class="btn sm ghost" onclick="removeAcc('${k}','${a.id}','${esc(a.name)}')">${I('trash',13)}</button>`:''}</div></div>`}).join('');
+  if(p.multi)h+=`<div class="addacc"><button class="btn sm" onclick="addAcc('${k}')">${I('plus',13)}Add ${NAME[k]} account</button><span class="note2">Each account signs in separately. Use accounts you own; making extra accounts to get around a service's limits can break its terms.</span></div>`;
+  else if(k==='gemini')h+=`<div class="addacc"><span class="note2">Antigravity CLI keeps one Google account in the Windows credential store, so Gemini has one account here.</span></div>`;
+  return h+'</div>';
+}
+async function accAct(kind,k,acc){const r=await api()[kind](k,acc);if(r===false)toast('Already running');S.providers=await api().providers();renderCards()}
+async function addAcc(k){const n=await askText(`Name for the new ${NAME[k]} account`,`Account ${(S.providers[k].accounts||[]).length+1}`);if(!n)return;const a=await api().add_account(k,n);if(a){await api().login(k,a.id);toast('Sign in in your browser')}S.providers=await api().providers();renderCards()}
+async function renameAcc(k,id,old){const n=await askText('Rename account',old);if(n){await api().rename_account(k,id,n);S.providers=await api().providers();renderCards()}}
+async function removeAcc(k,id,name){if(await askConfirm('Remove account?',`"${name}" will be signed out here and removed from AI Profile.`,'Remove')){await api().remove_account(k,id);S.providers=await api().providers();renderCards()}}
 async function act(kind,k){
   const r=await api()[kind==='check'?'check_access':kind](k);
   if(r==='node')toast('Install Node.js first');else if(r===false)toast('Already running');
