@@ -3,7 +3,7 @@ from pathlib import Path
 import webview
 import webchat
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 REPO = "Anipar-rachel/AiAll"
 INSTANCE_PORT = 47391
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -52,7 +52,7 @@ ACCESS_ERR = re.compile(r"requires? (usage|extra) credits|usage credits|extra us
 UNKNOWN_ERR = re.compile(r"invalid model|unknown model|model .{0,40}not found|not a valid model", re.I)
 EFFORT_ERR = re.compile(r"effort|reasoning|thinking", re.I)
 
-DEFAULT_SETTINGS = {"history_limit": 30, "timeout": 600,
+DEFAULT_SETTINGS = {"history_limit": 30, "timeout": 600, "team_rounds": 3, "team_max_calls": 20,
                     "last_participants": [{"id": "p1", "provider": "claude", "model": "", "effort": "", "label": "Claude"}]}
 
 lock = threading.Lock()
@@ -432,7 +432,19 @@ def clean_parts(parts):
             out.append({"id": re.sub(r"\W", "", str(p.get("id") or "")) or uuid.uuid4().hex[:6], "provider": p["provider"],
                         "model": re.sub(r"[^\w.\-]", "", str(p.get("model") or "")),
                         "effort": re.sub(r"[^a-z]", "", str(p.get("effort") or "").lower()),
-                        "label": str(p.get("label") or PROVIDERS[p["provider"]]["name"])[:80]})
+                        "label": str(p.get("label") or PROVIDERS[p["provider"]]["name"])[:80],
+                        "parent": re.sub(r"\W", "", str(p.get("parent") or ""))})
+    ids = {p["id"] for p in out}
+    by_id = {p["id"]: p for p in out}
+    for p in out:  # drop unknown managers and loops
+        seen, cur = {p["id"]}, p
+        while cur.get("parent"):
+            nxt = by_id.get(cur["parent"])
+            if not nxt or nxt["id"] in seen:
+                p["parent"] = ""
+                break
+            seen.add(nxt["id"])
+            cur = nxt
     return out or list(DEFAULT_SETTINGS["last_participants"])
 
 
@@ -450,7 +462,7 @@ def build_prompt(c, me, question, limit):
     tail = f"\n\n=== New request from the user ===\n{question}"
     lines = []
     for m in c["messages"][-limit:]:
-        if not m.get("error"):
+        if not m.get("error") and m["role"] in ("user", "assistant"):
             lines.append(f"[{'User' if m['role'] == 'user' else m.get('label', 'AI')}]: {m['text']}")
     while lines and len(head) + len(tail) + sum(len(l) + 2 for l in lines) > MAX_PROMPT:
         lines.pop(0)
@@ -561,6 +573,63 @@ def run_provider(part, prompt, s):
                else "is not available on your plan" if ACCESS_ERR.search(err) else "is not recognized for your account")
         return f"**{part['label']}** {why}. Pick another model in Participants.\n\n```\n{err}\n```", True, ""
     return f"{p['tool']} error (code {r.returncode}):\n\n```\n{err or 'empty answer'}\n```", True, ""
+
+
+# ---------------- team mode ----------------
+
+DELEGATE_RE = re.compile(r"<delegate\s+to\s*=\s*[\"']?([\w-]+)[\"']?\s*>(.*?)</delegate>", re.S | re.I)
+FINAL_RE = re.compile(r"<final>(.*?)</final>", re.S | re.I)
+
+
+def team_tree(parts):
+    """Lead = first participant without a manager; other top-level participants report to the lead."""
+    auto = [p for p in parts if p.get("model") != "web"]
+    if not auto:
+        return None, {}
+    ids = {p["id"] for p in auto}
+    tops = [p for p in auto if not p.get("parent") or p["parent"] not in ids]
+    lead = tops[0]
+    kids = {p["id"]: [] for p in auto}
+    for p in auto:
+        if p is lead:
+            continue
+        boss = p["parent"] if p.get("parent") in ids else lead["id"]
+        kids[boss].append(p)
+    return lead, kids
+
+
+def chat_context(c, limit):
+    lines = [f"[{'User' if m['role'] == 'user' else m.get('label', 'AI')}]: {m['text']}"
+             for m in c["messages"][-limit:] if m["role"] in ("user", "assistant") and not m.get("error")]
+    ctx = "\n\n".join(lines)
+    return ctx[-12000:] if ctx else "(no earlier messages)"
+
+
+def lead_prompt(me, team, request, task, boss, ctx, transcript, rounds_left, final_only):
+    roster = "\n".join(f"- id \"{p['id']}\": {p['label']}" for p in team)
+    who = f"the user's request" if not boss else f"a task from your manager {boss['label']}"
+    parts = [f"You are \"{me['label']}\", the manager of a small AI team working on {who}.",
+             f"Your team members:\n{roster}",
+             "Split the work: give each member a clear, self-contained task. Members only see the task you write, "
+             "plus the user's original request. You can give a member several tasks over the rounds, pass one member's "
+             "result to another, or ask for corrections.",
+             "To give tasks, reply ONLY with blocks like:\n<delegate to=\"MEMBER_ID\">task text</delegate>\n"
+             "You get all results back in the next round. When the work is done, reply with:\n<final>the complete answer</final>\n"
+             "Write the final answer in the user's language; it is shown to the user as your answer.",
+             f"Rounds left: {rounds_left}." + (" No more delegation is possible now: reply with <final>…</final>." if final_only else ""),
+             f"=== Chat so far ===\n{ctx}",
+             f"=== User's request ===\n{request}"]
+    if boss:
+        parts.append(f"=== Task from {boss['label']} ===\n{task}\n(Your <final> goes back to {boss['label']}.)")
+    if transcript:
+        parts.append("=== Work so far ===\n" + "\n\n".join(transcript))
+    return "\n\n".join(parts)[-MAX_PROMPT:]
+
+
+def member_prompt(me, boss, request, task):
+    return (f"You are \"{me['label']}\", a member of an AI team. Your manager {boss['label']} gave you a task. "
+            "Do it completely and reply with the result only, in the language of the task.\n\n"
+            f"=== The user's original request (context) ===\n{request}\n\n=== Your task from {boss['label']} ===\n{task}")[-MAX_PROMPT:]
 
 
 # ---------------- API for the window ----------------
@@ -830,6 +899,97 @@ class Api:
                 threading.Thread(target=self._work, args=(c["id"], p, prompts[p["id"]], s), daemon=True).start()
         return {"id": c["id"], "title": c["title"], "participants": c["participants"],
                 "targets": [p["id"] for p in targets if p["id"] not in manual], "manual": manual, "skipped": skipped}
+
+    def send_team(self, cid, text, parts=None):
+        s = read_settings()
+        with lock:
+            c = load_chat(cid) or {"id": uuid.uuid4().hex[:12], "title": title_from(text), "created": now(),
+                                   "participants": clean_parts(parts), "messages": []}
+            lead, kids = team_tree(c["participants"])
+            if not lead:
+                return {"ok": False, "error": "Team mode needs at least one AI that is not a web chat."}
+            acc = read_json(ACCESS, {}) or {}
+            bad = [p["label"] for p in [lead] + [k for v in kids.values() for k in v]
+                   if p.get("model") and (acc.get(p["provider"]) or {}).get(p["model"]) is False]
+            if bad:
+                return {"ok": False, "error": "Not in your plan: " + ", ".join(bad)}
+            ctx = chat_context(c, int(s["history_limit"]))
+            c["messages"].append({"role": "user", "text": text, "t": now(), "team": True})
+            save_chat(c)
+        threading.Thread(target=self._team, args=(c["id"], lead, kids, text, ctx, s), daemon=True).start()
+        return {"ok": True, "id": c["id"], "title": c["title"], "participants": c["participants"], "lead": lead["id"]}
+
+    def _team_event(self, cid, msg):
+        msg["t"] = now()
+        with lock:
+            c = load_chat(cid)
+            if c:
+                c["messages"].append(msg)
+                save_chat(c)
+        self._js(f"window.onTeam({json.dumps(cid)}, {json.dumps(msg, ensure_ascii=False)})")
+
+    def _team_call(self, cid, part, prompt, s, budget):
+        if budget["calls"] >= budget["max"]:
+            return "[stopped: the team reached its request limit]", True
+        budget["calls"] += 1
+        self._js(f"window.onTeamBusy({json.dumps(cid)}, {json.dumps(part['label'])}, {budget['calls']}, {budget['max']})")
+        text, err, _ = run_provider(part, prompt, s)
+        return text, err
+
+    def _team_node(self, cid, me, kids, request, task, boss, ctx, s, budget):
+        team = kids.get(me["id"], [])
+        if not team:
+            text, err = self._team_call(cid, me, member_prompt(me, boss, request, task), s, budget)
+            return text, err
+        transcript, rounds = [], max(1, int(s.get("team_rounds", 3)))
+        by_id = {p["id"]: p for p in team}
+        for rnd in range(rounds + 1):
+            final_only = rnd == rounds or budget["calls"] >= budget["max"] - 1
+            prompt = lead_prompt(me, team, request, task, boss, ctx, transcript, rounds - rnd, final_only)
+            reply, err = self._team_call(cid, me, prompt, s, budget)
+            if err:
+                return reply, True
+            fin = FINAL_RE.search(reply)
+            dels = [(m.group(1), m.group(2).strip()) for m in DELEGATE_RE.finditer(reply) if m.group(1) in by_id]
+            if fin or not dels or final_only:
+                return (fin.group(1).strip() if fin else DELEGATE_RE.sub("", reply).strip() or reply), False
+            for to, t in dels:
+                self._team_event(cid, {"role": "team", "kind": "task", "from": me["label"], "from_provider": me["provider"],
+                                       "to": by_id[to]["label"], "to_provider": by_id[to]["provider"], "text": t})
+            results = [None] * len(dels)
+
+            def work(i, to, t):
+                r, e = self._team_node(cid, by_id[to], kids, request, t, me, ctx, s, budget)
+                results[i] = (r, e)
+                self._team_event(cid, {"role": "team", "kind": "result", "from": by_id[to]["label"],
+                                       "from_provider": by_id[to]["provider"], "to": me["label"],
+                                       "to_provider": me["provider"], "text": r, "error": e})
+
+            th = [threading.Thread(target=work, args=(i, to, t), daemon=True) for i, (to, t) in enumerate(dels)]
+            for t_ in th:
+                t_.start()
+            for t_ in th:
+                t_.join()
+            for (to, t), (r, e) in zip(dels, results):
+                transcript.append(f"[Round {rnd + 1}] You asked {by_id[to]['label']}: {t}\n{by_id[to]['label']} replied"
+                                  f"{' (with an error)' if e else ''}:\n{r}")
+        return "[the team could not finish]", True
+
+    def _team(self, cid, lead, kids, request, ctx, s):
+        budget = {"calls": 0, "max": max(2, int(s.get("team_max_calls", 20)))}
+        try:
+            text, err = self._team_node(cid, lead, kids, request, request, None, ctx, s, budget)
+        except Exception as e:
+            text, err = f"Team error: {e}", True
+        msg = {"role": "assistant", "pid": lead["id"], "provider": lead["provider"], "label": lead["label"],
+               "model": lead.get("model", ""), "effort": lead.get("effort", ""), "text": text, "error": err,
+               "team": True, "calls": budget["calls"], "t": now()}
+        with lock:
+            c = load_chat(cid)
+            if c:
+                c["messages"].append(msg)
+                save_chat(c)
+        self._js(f"window.onReply({json.dumps(cid)}, {json.dumps(msg, ensure_ascii=False)})")
 
     def add_manual_reply(self, cid, pid, text, part=None):
         with lock:

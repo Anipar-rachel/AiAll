@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+- Team mode: pick "Team" in the message menu and the lead AI gets the task, splits it into parts and gives them to the AIs that report to it. Managers can run several rounds, pass results between members and ask for fixes; members with their own reports manage them the same way. The lead's final answer appears in the chat.
+- Team tree in Participants: every AI has a "Reports to" setting; the first AI without a manager is the lead (rows are indented by level).
+- The whole exchange (tasks and results) is shown in the chat as collapsible rows; the final answer shows how many requests the team used.
+- Limits in Settings: rounds per manager (default 3) and most requests per task (default 20), to protect subscription limits.
+- Web chat participants are not used in team mode.
+
 ## 0.10.0
 - New "Web chat" button next to the message box: sends the current message (with the chat history) to any chat website from `webchat_sites.json`, with a one-time warning about account blocks. Same flow as the Claude web participant: the app copies the prompt and opens the site, you paste it, and the answer you copy there appears in the chat.
 - Web chat code moved to `webchat.py` (clipboard, site list, answer watcher) and the site list to `webchat_sites.json`, both easy to edit. `build.bat` puts an editable copy of the JSON next to `AIProfile.exe`.

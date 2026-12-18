@@ -21,6 +21,9 @@ Claude, Gemini and ChatGPT in one window, powered by your own subscriptions (no 
 2. Run `run.bat`, or `build.bat` to get `dist\AIProfile.exe`.
 3. Open **Accounts** and click **Install** and **Sign in** for each AI.
 
+## Team mode
+Choose **Team** in the message menu. The lead AI splits the task and gives parts to the AIs that report to it (set "Reports to" in Participants); those can manage their own reports. The lead answers when the work is done. Limits for rounds and requests are in Settings.
+
 ## Web chat
 The **Web chat** button sends a message to a chat website by hand: the app copies the prompt and opens the site, you paste it and copy the answer, and the answer appears in the chat.
 - `webchat.py` — clipboard and answer-watching logic.

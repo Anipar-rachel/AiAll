@@ -146,7 +146,7 @@ main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
 /* modal */
 #ov{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:30;backdrop-filter:blur(3px)}
 #ov.show{display:flex}
-.box{background:#292927;border:1px solid var(--line2);border-radius:20px;width:min(640px,92vw);max-height:88vh;overflow:auto;padding:24px 26px 20px;box-shadow:0 24px 70px #000a;animation:pop .18s ease}
+.box{background:#292927;border:1px solid var(--line2);border-radius:20px;width:min(780px,94vw);max-height:88vh;overflow:auto;padding:24px 26px 20px;box-shadow:0 24px 70px #000a;animation:pop .18s ease}
 @keyframes pop{from{opacity:0;transform:scale(.97) translateY(6px)}to{opacity:1;transform:none}}
 .mh{display:flex;align-items:flex-start;gap:10px;margin-bottom:16px}
 .mh h2{margin:0 0 3px;font-size:19px;font-weight:600}.mh .sub{color:var(--muted);margin:0;font-size:13.5px}
@@ -186,7 +186,7 @@ select{appearance:none;-webkit-appearance:none;background:#1f1f1d;border:1px sol
   background-image:linear-gradient(45deg,transparent 50%,#9b9a95 50%),linear-gradient(135deg,#9b9a95 50%,transparent 50%);background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px;background-repeat:no-repeat}
 select:disabled{opacity:.45;cursor:default}
 optgroup{background:#262624;color:var(--muted);font-style:normal}option{background:#262624;color:var(--text)}option:disabled{color:#6d6c66}
-.prow select.md2{flex:1}.prow select.ef{flex:0 0 150px}
+.prow select.md2{flex:1}.prow select.ef{flex:0 0 132px}
 .noparts{color:var(--muted);text-align:center;padding:18px;border:1px dashed var(--line);border-radius:12px;margin-bottom:8px}
 .mstat{font-size:12.5px;color:var(--faint);display:flex;align-items:center;gap:8px;margin-top:8px}
 #dlg{position:fixed;inset:0;background:#0009;display:none;align-items:center;justify-content:center;z-index:50}
@@ -211,6 +211,18 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
 #dlg .box.wide{width:min(520px,92vw)}
 .warnbox{display:flex;gap:10px;background:#33291f;border:1px solid #5e4a2e;border-radius:12px;padding:10px 12px;margin-top:12px;color:#ecd2a2;font-size:13px}
 .warnbox svg{color:#e8b25a;margin-top:2px}
+.msg.team{margin:6px 0 6px 35px;animation:fu .2s ease both}
+.msg.team details{border:1px solid var(--line);border-radius:10px;background:#2a2a27}
+.msg.team summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:7px;padding:6px 10px;font-size:12.5px;color:#cfcec9}
+.msg.team summary::-webkit-details-marker{display:none}
+.msg.team summary .k{margin-left:auto;font-size:11.5px;color:var(--faint)}
+.msg.team summary .pv{color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px}
+.msg.team .md{padding:4px 12px 10px;font-size:13.5px}
+.msg.team.err details{border-color:#5b3530}
+.prow .rt{flex:0 0 170px}
+.prow .nm{display:flex;flex-direction:column;align-items:flex-start;line-height:1.25}
+.leadchip{font-size:10.5px;font-weight:500;padding:0 6px;border-radius:20px;background:#3a3046;color:#d6c2ff;border:1px solid #57476d;margin-top:2px}
+.tree-hint{font-size:12.5px;color:var(--faint);margin:-4px 0 10px}
 #toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:#3a3a37;border:1px solid var(--line2);padding:10px 18px;border-radius:12px;display:none;z-index:40;box-shadow:0 8px 24px #0006;font-size:13.5px}
 </style>
 </head>
@@ -268,6 +280,8 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
 /* ---------- icons ---------- */
 const ICONS={
  plus:'<path d="M12 5v14M5 12h14"/>',
+ arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+ team:'<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M12 7.5v4M12 11.5H5v4M12 11.5h7v4"/>',
  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/>',
  warn:'<path d="M12 4 2.5 20h19L12 4Z"/><path d="M12 10v4M12 17.5v.01"/>',
  panel:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
@@ -395,10 +409,12 @@ async function openChat(id){const c=await api().chat(id);if(!c){refreshChats();r
 function msgEl(m){
   const d=document.createElement('div');
   if(m.role==='user'){d.className='msg user';d.innerHTML='<div class="bubble"></div>';d.firstChild.textContent=m.text;return d}
+  if(m.role==='team'){d.className='msg team'+(m.error?' err':'');
+    d.innerHTML=`<details><summary>${av(m.from_provider,'sm')}<b>${esc(m.from)}</b>${I('arrow',13)}${av(m.to_provider,'sm')}<b>${esc(m.to)}</b><span class="pv">${esc(String(m.text).replace(/\s+/g,' ').slice(0,90))}</span><span class="k">${m.kind==='task'?'task':'result'}</span></summary><div class="md">${md(m.text)}</div></details>`;return d}
   d.className='msg ai';
   const others=parts().filter(p=>p.id!==m.pid).slice(0,3);
   const body=m.error?`<div class="err-box"><div class="md">${md(m.text)}</div></div>`:`<div class="md">${md(m.text)}</div>`;
-  d.innerHTML=`<div class="who">${av(m.provider)}<b>${esc(m.label||NAME[m.provider]||'AI')}</b>${m.effort?`<span class="tag">${effName(m.effort)}</span>`:''}${m.manual?'<span class="tag">Web</span>':''}${m.served?servedTag(m):''}<span class="tm">${m.t?m.t.slice(11):''}</span></div>${body}
+  d.innerHTML=`<div class="who">${av(m.provider)}<b>${esc(m.label||NAME[m.provider]||'AI')}</b>${m.effort?`<span class="tag">${effName(m.effort)}</span>`:''}${m.manual?'<span class="tag">Web</span>':''}${m.team?`<span class="tag" style="color:#d6c2ff;border-color:#57476d;background:#2f2a38">Team · ${m.calls||0} requests</span>`:''}${m.served?servedTag(m):''}<span class="tm">${m.t?m.t.slice(11):''}</span></div>${body}
   <div class="bar"><button data-a="copy">${I('copy',14)}Copy</button>${others.map(p=>`<button data-a="ask" data-p="${esc(p.id)}">${I('reply',14)}Ask ${esc(p.label)}</button>`).join('')}</div>`;
   d.querySelector('[data-a=copy]').onclick=()=>copy(m.text);
   d.querySelectorAll('[data-a=ask]').forEach(b=>b.onclick=()=>{setTarget(b.dataset.p);suggest(`What do you think about ${m.label}'s answer above? Do you agree? Improve or correct it.`)});
@@ -416,6 +432,7 @@ function renderMsgs(){
   $('body').classList.toggle('empty',!cur);
   (chat?.messages||[]).forEach(m=>box.appendChild(msgEl(m)));
   (pending[cur]||new Set()).forEach(id=>{const p=partById(id);if(p)box.appendChild(pendEl(p))});
+  if(teamBusy[cur])box.appendChild(teamPendEl(teamBusy[cur]));
   Object.entries(manualP[cur]||{}).forEach(([id,v])=>{const p=(v&&v.part)||partById(id),pr=(v&&v.prompt)||v;if(p)box.appendChild(manualEl(p,pr))});
   scrollDown();
 }
@@ -424,6 +441,7 @@ function scrollDown(){const s=$('scroll');requestAnimationFrame(()=>s.scrollTop=
 async function send(){
   const text=input.value.trim();if(!text)return;
   const ps=parts();if(!ps.length){openParticipants();return}
+  if(target==='team')return sendTeam(text);
   let tg=target==='all'?ps:ps.filter(p=>p.id===target);
   const na=tg.filter(unavailable);
   if(na.length===tg.length){toast(`${na.map(p=>p.label).join(', ')}: not in your plan. Change the model.`);openParticipants();return}
@@ -440,7 +458,20 @@ async function send(){
   manualP[r.id]={...(manualP[r.id]||{}),...(r.manual||{})};
   renderMsgs();refreshChats();
 }
-let manualP={};
+let manualP={},teamBusy={};
+async function sendTeam(text){
+  input.value='';grow();
+  const r=await api().send_team(cur,text,draft);
+  if(!r.ok){toast(r.error||'Team could not start');input.value=text;grow();return}
+  if(cur!==r.id){cur=r.id;chat={id:r.id,title:r.title,participants:r.participants,messages:[]};$('chatTitle').textContent=r.title;renderHeader()}
+  chat.messages.push({role:'user',text,t:'',team:true});
+  const ld=r.participants.find(p=>p.id===r.lead);teamBusy[r.id]={lead:ld,who:ld.label,calls:0,max:0};
+  renderMsgs();refreshChats();
+}
+function teamPendEl(tb){const d=document.createElement('div');d.className='msg ai';d.dataset.team='1';
+  d.innerHTML=`<div class="who">${av(tb.lead.provider)}<b>${esc(tb.lead.label)}</b><span class="tag">Team</span><span class="tm">${tb.max?`${tb.calls}/${tb.max} requests`:''}</span></div><div class="typing"><i></i><i></i><i></i></div><div style="padding-left:35px;font-size:12.5px;color:var(--muted)">${esc(tb.who)} is working…</div>`;return d}
+window.onTeamBusy=(cid,who,calls,max)=>{const tb=teamBusy[cid];if(!tb)return;Object.assign(tb,{who,calls,max});if(cid===cur){const o=$('messages').querySelector('[data-team]');if(o)o.replaceWith(teamPendEl(tb))}};
+window.onTeam=(cid,m)=>{if(cid!==cur||!chat)return;chat.messages.push(m);const box=$('messages'),o=box.querySelector('[data-team]'),el=msgEl(m);o?box.insertBefore(el,o):box.appendChild(el);scrollDown()};
 const SITE={claude:'claude.ai',gemini:'gemini.google.com',chatgpt:'chatgpt.com'};
 function manualEl(p,prompt){
   const d=document.createElement('div');d.className='msg ai';d.dataset.manual=p.id;
@@ -464,12 +495,13 @@ function manualEl(p,prompt){
 const startedManual=new Set();
 
 window.onReply=(cid,m)=>{
+  if(m.team){delete teamBusy[cid];if(cid===cur)$('messages').querySelector('[data-team]')?.remove()}
   pending[cid]?.delete(m.pid);if(manualP[cid])delete manualP[cid][m.pid];
   if(cid===cur&&chat){
     chat.messages.push(m);const box=$('messages');
     box.querySelector(`[data-pending="${m.pid}"]`)?.remove();
     box.querySelector(`[data-manual="${m.pid}"]`)?.remove();
-    const first=box.querySelector('[data-pending],[data-manual]');
+    const first=box.querySelector('[data-pending],[data-manual],[data-team]');
     first?box.insertBefore(msgEl(m),first):box.appendChild(msgEl(m));
     scrollDown();
   }else toast(`${m.label} replied in another chat`);
@@ -481,7 +513,9 @@ function grow(){input.style.height='auto';input.style.height=Math.min(input.scro
 input.addEventListener('input',grow);
 input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
 function suggest(t){input.value=t;grow();input.focus();input.setSelectionRange(t.length,t.length)}
+function teamLead(){const ps=parts().filter(p=>p.model!=='web');return ps.find(p=>!p.parent||!ps.some(x=>x.id===p.parent))}
 function renderPick(){
+  if(target==='team'){if(parts().filter(p=>p.model!=='web').length<2)target=defaultTarget();else{$('pick').innerHTML=`<span class="av sm" style="background:var(--all)">${I('team',13)}</span>Team${I('down',14)}`;return}}
   if(target!=='all'&&!partById(target))target=defaultTarget();
   const p=target==='all'?null:partById(target);
   $('pick').innerHTML=p?`${av(p.provider,'sm')}${esc(p.label)}${p.effort?`<span class="eff">· ${effName(p.effort)}</span>`:''}${I('down',14)}`
@@ -494,6 +528,8 @@ function toggleMenu(e){
   const ps=parts();
   let h=ps.map(p=>{const st=S.providers[p.provider]||{};const bad=unavailable(p);const s=bad?'Not in your plan · change model':p.model==='web'?'Manual · '+SITE[p.provider]:st.logged?(st.plan||'Connected'):st.installed?'Sign-in needed':'Not installed';
     return `<button class="mi ${bad?'bad':''}" data-k="${esc(p.id)}">${av(p.provider)}<span><div>${esc(p.label)}</div><div class="s">${esc(s)}</div></span>${p.id===target?`<span class="ck">${I('check',16)}</span>`:''}</button>`}).join('');
+  const auto=ps.filter(p=>p.model!=='web');
+  if(auto.length>1){const ld=teamLead();h+=`<button class="mi" data-k="team"><span class="av" style="background:var(--all)">${I('team',15)}</span><span><div>Team</div><div class="s">${esc(ld?ld.label:'')} leads and gives tasks to the others</div></span>${target==='team'?`<span class="ck">${I('check',16)}</span>`:''}</button>`}
   if(ps.length>1)h+=`<button class="mi" data-k="all">${av('all')}<span><div>Everyone</div><div class="s">All ${ps.length} AIs answer</div></span>${target==='all'?`<span class="ck">${I('check',16)}</span>`:''}</button>`;
   const tp=target==='all'?null:partById(target);
   if(tp){const lv=effortLevels(tp);
@@ -589,17 +625,26 @@ function optionsFor(p){
 function renderPartEditor(){
   $('addrow').innerHTML=['claude','gemini','chatgpt'].map(k=>{const n=editParts.filter(p=>p.provider===k).length;
     return `<button class="addbtn" onclick="addPart('${k}')">${av(k)}${I('plus',13)} ${NAME[k]}${n?`<span class="cnt">${n}</span>`:''}</button>`}).join('');
-  $('prows').innerHTML=editParts.length?editParts.map((p,i)=>{const lv=effortLevels(p),bad=unavailable(p);return `<div class="prow ${bad?'bad':''}">${av(p.provider)}<span class="nm">${NAME[p.provider]}</span>
+  const disp=relabel(JSON.parse(JSON.stringify(editParts))),leadId=(editParts.find(p=>p.model!=='web'&&(!p.parent||!editParts.some(x=>x.id===p.parent)))||{}).id;
+  const depth=p=>{let d=0,c=p,g=0;while(c&&c.parent&&g++<20){c=editParts.find(x=>x.id===c.parent);if(c)d++}return d};
+  const showTree=editParts.filter(p=>p.model!=='web').length>1;
+  $('prows').innerHTML=(showTree?`<div class="tree-hint">Team mode: the lead gets the task and gives parts to the AIs that report to it; they can manage their own reports too.</div>`:'')+(editParts.length?editParts.map((p,i)=>{const lv=effortLevels(p),bad=unavailable(p);
+    const rt=showTree&&p.model!=='web'?(p.id===leadId?`<select class="rt" disabled><option>Team lead</option></select>`
+      :`<select class="rt" title="Reports to" onchange="setParent(${i},this.value)"><option value="">Reports to: lead</option>${editParts.map((q,j)=>j===i||q.model==='web'||isBelow(q,p)?'':`<option value="${esc(q.id)}" ${p.parent===q.id?'selected':''}>Reports to: ${esc(disp[j].label)}</option>`).join('')}</select>`):'';
+    return `<div class="prow ${bad?'bad':''}" style="margin-left:${Math.min(depth(p),4)*18}px">${av(p.provider)}<span class="nm">${NAME[p.provider]}${p.id===leadId&&showTree?'<span class="leadchip">Lead</span>':''}</span>
     <select class="md2" onchange="editParts[${i}].model=this.value;fixEffort(editParts[${i}]);renderPartEditor()">${optionsFor(p)}</select>
     ${lv.length?`<select class="ef" title="Effort level" onchange="editParts[${i}].effort=this.value">${['',...lv].map(x=>`<option value="${x}" ${(p.effort||'')===x?'selected':''}>${x?effName(x)+' effort':'Default effort'}</option>`).join('')}</select>`
       :`<select class="ef" disabled><option>${p.model==='web'?'Set on the website':'No effort setting'}</option></select>`}
-    <button class="ib" title="Remove" onclick="editParts.splice(${i},1);renderPartEditor()">${I('x',16)}</button></div>${bad?`<div class="badline">${esc(modelName(p.provider,p.model))} is not in your plan. Pick another model.</div>`:''}`}).join('')
-    :'<div class="noparts">Nobody here yet. Add at least one AI above.</div>';
+    ${rt}<button class="ib" title="Remove" onclick="removePart(${i})">${I('x',16)}</button></div>${bad?`<div class="badline">${esc(modelName(p.provider,p.model))} is not in your plan. Pick another model.</div>`:''}`}).join('')
+    :'<div class="noparts">Nobody here yet. Add at least one AI above.</div>');
   const mm=S.models,t=mm.updated?new Date(mm.updated*1000).toLocaleString():'never';
   const g=S.providers.gemini||{};
   const hasGpt=editParts.some(p=>p.provider==='chatgpt');
   $('mstat').innerHTML=`<span>Model lists from official sources, updated ${t}.${g.logged?'':' Sign in to Gemini to load its models.'}${hasGpt?' ChatGPT runs through Codex, so you see Codex models (Astra, Sol, Terra, Luna) that your ChatGPT plan includes; chatgpt.com shows its own, shorter list.':''}</span><button class="link" onclick="reloadModels()">Refresh</button>`;
 }
+function isBelow(q,p){let c=q,g=0;while(c&&c.parent&&g++<20){if(c.parent===p.id)return true;c=editParts.find(x=>x.id===c.parent)}return false}
+function setParent(i,v){editParts[i].parent=v;renderPartEditor()}
+function removePart(i){const id=editParts[i].id,up=editParts[i].parent||'';editParts.splice(i,1);editParts.forEach(p=>{if(p.parent===id)p.parent=up});renderPartEditor()}
 function addPart(k){editParts.push({id:'p'+Math.random().toString(36).slice(2,8),provider:k,model:'',effort:''});renderPartEditor()}
 function presetAll(){editParts=['claude','gemini','chatgpt'].map(k=>({id:'p'+Math.random().toString(36).slice(2,8),provider:k,model:'',effort:''}));renderPartEditor()}
 async function reloadModels(){toast('Loading model lists…');S.models=await api().models(true);if($('prows'))renderPartEditor();toast('Model lists updated')}
@@ -670,9 +715,11 @@ async function openSettings(){
   modal(`<div class="mh"><div><h2>Settings</h2><p class="sub">AI Profile ${esc(S.version||'')}. Models and effort are set per AI in each chat.</p></div><button class="ib" onclick="closeModal()">${I('x')}</button></div>
   <div class="field"><label>How many recent messages the AIs see</label><input id="hl" type="number" min="2" max="200" value="${s.history_limit}"></div>
   <div class="field"><label>Answer timeout, seconds</label><input id="to" type="number" min="30" max="3600" value="${s.timeout}"></div>
+  <div class="field"><label>Team mode: rounds each manager can give tasks</label><input id="tr" type="number" min="1" max="10" value="${s.team_rounds||3}"></div>
+  <div class="field"><label>Team mode: most requests per task (protects your limits)</label><input id="tm" type="number" min="2" max="200" value="${s.team_max_calls||20}"></div>
   <div class="foot"><button class="btn ghost" onclick="api().open_folder()">Data folder</button><button class="btn ghost" onclick="api().reset_access().then(()=>window.onStatus()).then(()=>toast('Model checks cleared'))">Reset model checks</button><button class="btn ghost" onclick="reloadModels()">${I('refresh',15)}Refresh model lists</button><div class="sp"></div><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="saveSettings()">Save</button></div>`);
 }
-async function saveSettings(){await api().save_settings({history_limit:+$('hl').value||30,timeout:+$('to').value||600});closeModal();toast('Saved')}
+async function saveSettings(){await api().save_settings({history_limit:+$('hl').value||30,timeout:+$('to').value||600,team_rounds:+$('tr').value||3,team_max_calls:+$('tm').value||20});closeModal();toast('Saved')}
 
 /* ---------- dialogs (instead of browser confirm/prompt) ---------- */
 function dialog(html,onOk){
