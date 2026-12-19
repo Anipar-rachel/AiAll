@@ -21,6 +21,9 @@ Claude, Gemini and ChatGPT in one window, powered by your own subscriptions (no 
 2. Run `run.bat`, or `build.bat` to get `dist\AIProfile.exe`.
 3. Open **Accounts** and click **Install** and **Sign in** for each AI.
 
+## Your own AIs
+Accounts → **Add your AI**: name, picture or emoji, API (OpenAI-compatible, Anthropic or Gemini API), key and model. Keys are encrypted with Windows DPAPI. Your AIs can join any chat and Team mode.
+
 ## Accounts and limits
 Add more Claude or ChatGPT accounts in **Accounts** and pick an account per participant. Usage limits (5-hour and weekly, % used, reset time) are shown per account; they update with every answer or with the **Limits** button. Use accounts you own: making extra accounts to get around a service's limits can break its terms.
 

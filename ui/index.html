@@ -387,7 +387,13 @@ const MARK={
 };
 const COL={claude:'var(--claude)',gemini:'var(--gemini)',chatgpt:'var(--chatgpt)',all:'var(--all)'};
 const NAME={claude:'Claude',gemini:'Gemini',chatgpt:'ChatGPT'};
-const av=(k,cls='')=>{const s=cls==='lg'?22:cls==='sm'?13:15;return `<span class="av ${cls}" style="background:${COL[k]}"><svg width="${s}" height="${s}" viewBox="0 0 24 24">${MARK[k]||MARK.all}</svg></span>`};
+const cust=k=>(S.custom||[]).find(c=>c.id===k);
+const nm=k=>NAME[k]||(cust(k)||{}).name||'AI';
+const col=k=>COL[k]||(cust(k)||{}).color||'#8b7cf6';
+const av=(k,cls='')=>{const s=cls==='lg'?22:cls==='sm'?13:15,c=String(k).startsWith('x_')?cust(k):null;
+  if(c){if(c.avatar)return `<span class="av ${cls}" style="background:${esc(c.color||'#444')};overflow:hidden"><img src="${c.avatar}" style="width:100%;height:100%;object-fit:cover"></span>`;
+    return `<span class="av ${cls}" style="background:${esc(c.color||'#8b7cf6')};font-size:${s}px;font-weight:600;line-height:1">${esc(c.emoji||(c.name||'?').slice(0,1).toUpperCase())}</span>`}
+  return `<span class="av ${cls}" style="background:${COL[k]}"><svg width="${s}" height="${s}" viewBox="0 0 24 24">${MARK[k]||MARK.all}</svg></span>`};
 function paintIcons(root=document){root.querySelectorAll('[data-i]').forEach(e=>{if(!e.dataset.done){e.innerHTML=I(e.dataset.i,+(e.dataset.s||18))+e.innerHTML;e.dataset.done=1}})}
 paintIcons();
 
@@ -411,7 +417,7 @@ async function init(){
   renderSide();chat=null;showDraft();renderVer();
   const pv=S.providers;if(!['claude','gemini','chatgpt'].some(k=>pv[k]?.logged))openAccounts();
 }
-window.onStatus=async()=>{S.providers=await api().providers();S.models=await api().models(false);try{S.app=await api().app_info();renderVer()}catch(e){};renderHeader();renderSide();if($('cards'))renderCards();if($('prows'))renderPartEditor()};
+window.onStatus=async()=>{try{S.custom=await api().custom_list()}catch(e){};S.providers=await api().providers();S.models=await api().models(false);try{S.app=await api().app_info();renderVer()}catch(e){};renderHeader();renderSide();if($('cards'))renderCards();if($('prows'))renderPartEditor()};
 
 function renderVer(){const a=S.app||{};$('ver').innerHTML=`AI Profile v${esc(a.version||S.version||'')}${a.update?` · <button onclick="api().open_repo()">v${esc(a.latest)} available</button>`:''}`}
 const unavailable=p=>{if(p.account&&p.account!=='default')return false;const m=modelOf(p);return !!(m&&m.available===false)};
@@ -469,7 +475,7 @@ function renderSide(){
     const ts=c.updated*1000,g=ts>=t0?'Today':ts>=t0-day?'Yesterday':ts>=t0-7*day?'Previous 7 days':'Older';
     if(g!==lastG){lastG=g;cl.insertAdjacentHTML('beforeend',`<div class="grp">${g}</div>`)}
     const d=document.createElement('div');d.className='ci'+(c.id===cur?' active':'');
-    d.innerHTML=`<span class="t"></span><span class="pd">${(c.providers||[]).map(k=>`<i style="background:${COL[k]}"></i>`).join('')}</span>
+    d.innerHTML=`<span class="t"></span><span class="pd">${(c.providers||[]).map(k=>`<i style="background:${col(k)}"></i>`).join('')}</span>
       <span class="acts2"><button title="Rename">${I('edit',14)}</button><button title="Delete">${I('trash',14)}</button></span>`;
     d.querySelector('.t').textContent=c.title;d.onclick=()=>openChat(c.id);
     const [rn,dl]=d.querySelectorAll('.acts2 button');
@@ -513,7 +519,7 @@ function msgEl(m){
   d.className='msg ai';
   const others=parts().filter(p=>p.id!==m.pid).slice(0,3);
   const body=m.error?`<div class="err-box"><div class="md">${md(m.text)}</div></div>`:`<div class="md">${md(m.text)}</div>`;
-  d.innerHTML=`<div class="who">${av(m.provider)}<b class="nm-${m.provider}">${esc(m.label||NAME[m.provider]||'AI')}</b>${m.effort?`<span class="tag">${effName(m.effort)}</span>`:''}${m.manual?'<span class="tag">Web</span>':''}${m.team?`<span class="tag" style="color:#d6c2ff;border-color:#57476d;background:#2f2a38">Team · ${m.calls||0} requests</span>`:''}${m.served?servedTag(m):''}<span class="tm">${m.t?m.t.slice(11):''}</span></div>${body}
+  d.innerHTML=`<div class="who">${av(m.provider)}<b class="nm-${m.provider}">${esc(m.label||nm(m.provider)||'AI')}</b>${m.effort?`<span class="tag">${effName(m.effort)}</span>`:''}${m.manual?'<span class="tag">Web</span>':''}${m.team?`<span class="tag" style="color:#d6c2ff;border-color:#57476d;background:#2f2a38">Team · ${m.calls||0} requests</span>`:''}${m.served?servedTag(m):''}<span class="tm">${m.t?m.t.slice(11):''}</span></div>${body}
   <div class="bar"><button data-a="copy">${I('copy',14)}Copy</button>${others.map(p=>`<button data-a="ask" data-p="${esc(p.id)}">${I('reply',14)}Ask ${esc(p.label)}</button>`).join('')}</div>`;
   d.querySelector('[data-a=copy]').onclick=()=>copy(m.text);
   d.querySelectorAll('[data-a=ask]').forEach(b=>b.onclick=()=>{setTarget(b.dataset.p);suggest(`What do you think about ${m.label}'s answer above? Do you agree? Improve or correct it.`)});
@@ -521,7 +527,7 @@ function msgEl(m){
 }
 function servedTag(m){
   const req=m.model||'',sv=m.served,match=!req||['opus','sonnet','haiku'].includes(req)||sv===req||sv.startsWith(req+'-')||req.startsWith(sv);
-  const src={claude:'Claude Code',chatgpt:'Codex session log',gemini:'Antigravity (no fallback in headless mode)'}[m.provider]||'CLI';
+  const src={claude:'Claude Code',chatgpt:'Codex session log',gemini:'Antigravity (no fallback in headless mode)'}[m.provider]||'your API settings';
   return `<span class="tag" style="${match?'color:#9fdcb0;border-color:#3e5a46;background:#26332b':'color:#f0b59c;border-color:#5e4a2e;background:#33291f'}" title="Model that actually ran, reported by ${src}">${match?'✓':'≠'} ${esc(sv)}</span>`;
 }
 function pendEl(p){const d=document.createElement('div');d.className='msg ai';d.dataset.pending=p.id;
@@ -546,9 +552,9 @@ async function send(){
   if(na.length===tg.length){toast(`${na.map(p=>p.label).join(', ')}: not in your plan. Change the model.`);openParticipants();return}
   if(na.length)toast(`Skipped (not in your plan): ${na.map(p=>p.label).join(', ')}`);
   tg=tg.filter(p=>!unavailable(p));
-  const accLogged=p=>{const st=S.providers[p.provider]||{};if(!p.account||p.account==='default')return st.logged;const a=(st.accounts||[]).find(x=>x.id===p.account);return !!(a&&a.logged)};
+  const accLogged=p=>{if(cust(p.provider))return true;const st=S.providers[p.provider]||{};if(!p.account||p.account==='default')return st.logged;const a=(st.accounts||[]).find(x=>x.id===p.account);return !!(a&&a.logged)};
   const bad=tg.filter(p=>p.model!=='web'&&!accLogged(p));
-  if(bad.length&&bad.length===tg.length){toast('Sign in first: '+[...new Set(bad.map(p=>NAME[p.provider]))].join(', '));openAccounts();return}
+  if(bad.length&&bad.length===tg.length){toast('Sign in first: '+[...new Set(bad.map(p=>nm(p.provider)))].join(', '));openAccounts();return}
   input.value='';grow();
   const r=await api().send(cur,text,target,draft);
   if(r.blocked){toast('That model is not in your plan. Change it in Participants.');input.value=text;grow();return}
@@ -626,7 +632,7 @@ function toggleMenu(e){
   e&&e.stopPropagation();const m=$('menu');
   if(m.style.display==='block'&&e&&e.type==='click'&&e.currentTarget===$('pick')){m.style.display='none';return}
   const ps=parts();
-  let h=ps.map(p=>{const st=S.providers[p.provider]||{};const bad=unavailable(p);const ac=(st.accounts||[]).find(a=>a.id===(p.account||'default'));const s=bad?'Not in your plan · change model':p.model==='web'?'Manual · '+SITE[p.provider]:ac&&ac.id!=='default'?(ac.logged?ac.name+' · '+(ac.plan||'Connected'):ac.name+' · not signed in'):st.logged?(st.plan||'Connected'):st.installed?'Sign-in needed':'Not installed';
+  let h=ps.map(p=>{const st=S.providers[p.provider]||{};const bad=unavailable(p);const ac=(st.accounts||[]).find(a=>a.id===(p.account||'default'));const s=cust(p.provider)?'Your AI · '+(cust(p.provider).model||''):bad?'Not in your plan · change model':p.model==='web'?'Manual · '+SITE[p.provider]:ac&&ac.id!=='default'?(ac.logged?ac.name+' · '+(ac.plan||'Connected'):ac.name+' · not signed in'):st.logged?(st.plan||'Connected'):st.installed?'Sign-in needed':'Not installed';
     return `<button class="mi ${bad?'bad':''}" data-k="${esc(p.id)}">${av(p.provider)}<span><div>${esc(p.label)}</div><div class="s">${esc(s)}</div></span>${p.id===target?`<span class="ck">${I('check',16)}</span>`:''}</button>`}).join('');
   const auto=ps.filter(p=>p.model!=='web');
   if(auto.length>1){const ld=teamLead();h+=`<button class="mi" data-k="team"><span class="av" style="background:var(--all)">${I('team',15)}</span><span><div>Team</div><div class="s">${esc(ld?ld.label:'')} leads and gives tasks to the others</div></span>${target==='team'?`<span class="ck">${I('check',16)}</span>`:''}</button>`}
@@ -683,11 +689,11 @@ async function webSend(site){
 }
 
 /* ---------- participants ---------- */
-function modelList(k){return (S.models.models||{})[k]||[{id:'',name:'Default',group:'alias'}]}
+function modelList(k){const c=cust(k);if(c)return [{id:'',name:c.model||'Model',group:'alias'}];return (S.models.models||{})[k]||[{id:'',name:'Default',group:'alias'}]}
 function modelOf(p){return modelList(p.provider).find(m=>m.id===p.model)}
 function modelName(k,id){return (modelList(k).find(m=>m.id===id)||{name:id||'Default'}).name}
 function effortLevels(p){
-  if(p.model==='web')return[];
+  if(p.model==='web'||String(p.provider).startsWith('x_'))return[];
   const m=modelOf(p);let lv;
   if(m&&m.efforts)lv=m.efforts;
   else if(p.provider==='claude')lv=/haiku/.test(p.model)?[]:['low','medium','high','xhigh','max'];
@@ -699,7 +705,7 @@ function effortLevels(p){
 function fixEffort(p){if(p.effort&&!effortLevels(p).includes(p.effort))p.effort=''}
 async function persistParts(){const c=await api().set_participants(cur,parts());if(c)chat=c}
 function relabel(list){
-  const base=list.map(p=>p.model==='web'?`${NAME[p.provider]} (web)`:p.model?`${NAME[p.provider]} · ${modelName(p.provider,p.model)}`:NAME[p.provider]);
+  const base=list.map(p=>cust(p.provider)?cust(p.provider).name:p.model==='web'?`${nm(p.provider)} (web)`:p.model?`${nm(p.provider)} · ${modelName(p.provider,p.model)}`:nm(p.provider));
   const cnt={},seen={};base.forEach(b=>cnt[b]=(cnt[b]||0)+1);
   list.forEach((p,i)=>{const b=base[i];seen[b]=(seen[b]||0)+1;p.label=cnt[b]>1?`${b} #${seen[b]}`:b;
     if(p.account&&p.account!=='default'){const a=((S.providers[p.provider]||{}).accounts||[]).find(x=>x.id===p.account);if(a)p.label+=` (${a.name})`}});
@@ -729,17 +735,19 @@ function renderPartEditor(){
     return list.map(a=>{const n=editParts.filter(p=>p.provider===k&&(p.account||'default')===a.id).length;
       const sub=a.name?` · ${esc(a.name)}${a.plan?` <span style="color:var(--faint)">${esc(a.plan.replace(/^(Claude|ChatGPT) /,''))}</span>`:''}`:'';
       const off=a.name&&!a.logged;
-      return `<button class="addbtn" ${off?'disabled style="opacity:.45" title="Sign in to this account in Accounts"':''} onclick="addPart('${k}','${a.id}')">${av(k)}${I('plus',13)} ${NAME[k]}${sub}${n?`<span class="cnt">${n}</span>`:''}</button>`})}).join('');
+      return `<button class="addbtn" ${off?'disabled style="opacity:.45" title="Sign in to this account in Accounts"':''} onclick="addPart('${k}','${a.id}')">${av(k)}${I('plus',13)} ${NAME[k]}${sub}${n?`<span class="cnt">${n}</span>`:''}</button>`})}).join('')
+    +(S.custom||[]).map(c=>{const n=editParts.filter(p=>p.provider===c.id).length;return `<button class="addbtn" onclick="addPart('${c.id}')">${av(c.id)}${I('plus',13)} ${esc(c.name)}${n?`<span class="cnt">${n}</span>`:''}</button>`}).join('')
+    +`<button class="addbtn" style="border-style:dashed;color:var(--muted)" onclick="closeModal();editCustom()">${I('plus',13)} Create your AI</button>`;
   const disp=relabel(JSON.parse(JSON.stringify(editParts))),leadId=(editParts.find(p=>p.model!=='web'&&(!p.parent||!editParts.some(x=>x.id===p.parent)))||{}).id;
   const depth=p=>{let d=0,c=p,g=0;while(c&&c.parent&&g++<20){c=editParts.find(x=>x.id===c.parent);if(c)d++}return d};
   const showTree=editParts.filter(p=>p.model!=='web').length>1;
   $('prows').innerHTML=(showTree?`<div class="tree-hint">Team mode: the lead gets the task and gives parts to the AIs that report to it; they can manage their own reports too.</div>`:'')+(editParts.length?editParts.map((p,i)=>{const lv=effortLevels(p),bad=unavailable(p);
     const rt=showTree&&p.model!=='web'?(p.id===leadId?`<select class="rt" disabled><option>Team lead</option></select>`
       :`<select class="rt" title="Reports to" onchange="setParent(${i},this.value)"><option value="">Reports to: lead</option>${editParts.map((q,j)=>j===i||q.model==='web'||isBelow(q,p)?'':`<option value="${esc(q.id)}" ${p.parent===q.id?'selected':''}>Reports to: ${esc(disp[j].label)}</option>`).join('')}</select>`):'';
-    return `<div class="prow ${bad?'bad':''}" style="margin-left:${Math.min(depth(p),4)*18}px">${av(p.provider)}<span class="nm">${NAME[p.provider]}${p.id===leadId&&showTree?'<span class="leadchip">Lead</span>':''}</span>
-    <select class="md2" onchange="editParts[${i}].model=this.value;fixEffort(editParts[${i}]);renderPartEditor()">${optionsFor(p)}</select>
+    return `<div class="prow ${bad?'bad':''}" style="margin-left:${Math.min(depth(p),4)*18}px">${av(p.provider)}<span class="nm">${nm(p.provider)}${p.id===leadId&&showTree?'<span class="leadchip">Lead</span>':''}</span>
+    ${cust(p.provider)?`<span class="md2" style="flex:1 1 220px;min-width:200px;font-size:13px;color:var(--muted)">${esc(cust(p.provider).model)} <button class="link" onclick="closeModal();editCustom('${p.provider}')">edit</button></span>`:`<select class="md2" onchange="editParts[${i}].model=this.value;fixEffort(editParts[${i}]);renderPartEditor()">${optionsFor(p)}</select>`}
     ${lv.length?`<select class="ef" title="Effort level" onchange="editParts[${i}].effort=this.value">${['',...lv].map(x=>`<option value="${x}" ${(p.effort||'')===x?'selected':''}>${x?effName(x)+' effort':'Default effort'}</option>`).join('')}</select>`
-      :`<select class="ef" disabled><option>${p.model==='web'?'Set on the website':'No effort setting'}</option></select>`}
+      :cust(p.provider)?'':`<select class="ef" disabled><option>${p.model==='web'?'On the website':'No effort'}</option></select>`}
     ${accSelect(p,i)}${rt}<button class="ib" title="Remove" onclick="removePart(${i})">${I('x',16)}</button></div>${bad?`<div class="badline">${esc(modelName(p.provider,p.model))} is not in your plan. Pick another model.</div>`:''}`}).join('')
     :'<div class="noparts">Nobody here yet. Add at least one AI above.</div>');
   const mm=S.models,t=mm.updated?new Date(mm.updated*1000).toLocaleString():'never';
@@ -772,7 +780,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();$('men
 
 async function openAccounts(){
   modal(`<div class="mh"><div><h2>Accounts</h2><p class="sub">Sign in with your subscriptions — no API keys. Everything installs and signs in right here.</p></div><button class="ib" onclick="closeModal()">${I('x')}</button></div>
-  <div id="cards"></div><div class="foot"><button class="btn ghost" onclick="api().recheck();toast('Checking accounts and versions…')">${I('refresh',15)}Check again</button><div class="sp"></div><button class="btn pri" onclick="closeModal()">Done</button></div>`);
+  <div id="cards"></div><div id="ccards"></div><div class="foot"><button class="btn ghost" onclick="api().recheck();toast('Checking accounts and versions…')">${I('refresh',15)}Check again</button><div class="sp"></div><button class="btn pri" onclick="closeModal()">Done</button></div>`);
+  api().refresh_limits();$('ccards').innerHTML=customCards();
   await renderCards();clearInterval(poll);poll=setInterval(async()=>{S.providers=await api().providers();renderCards();renderSide()},2000);
 }
 function renderCards(){
@@ -832,6 +841,55 @@ async function accAct(kind,k,acc){const r=await api()[kind](k,acc);if(r===false)
 async function addAcc(k){const n=await askText(`Name for the new ${NAME[k]} account`,`Account ${(S.providers[k].accounts||[]).length+1}`);if(!n)return;const a=await api().add_account(k,n);if(a){await api().login(k,a.id);toast('Sign in in your browser')}S.providers=await api().providers();renderCards()}
 async function renameAcc(k,id,old){const n=await askText('Rename account',old);if(n){await api().rename_account(k,id,n);S.providers=await api().providers();renderCards()}}
 async function removeAcc(k,id,name){if(await askConfirm('Remove account?',`"${name}" will be signed out here and removed from AI Profile.`,'Remove')){await api().remove_account(k,id);S.providers=await api().providers();renderCards()}}
+/* ---------- your own AIs (API key) ---------- */
+const PRESETS=[['OpenAI','https://api.openai.com/v1'],['OpenRouter','https://openrouter.ai/api/v1'],['Groq','https://api.groq.com/openai/v1'],['DeepSeek','https://api.deepseek.com/v1'],['Ollama (local)','http://localhost:11434/v1'],['LM Studio (local)','http://localhost:1234/v1']];
+const SWATCH=['#8b7cf6','#e0609a','#e8a13c','#3fb6d8','#6c8cff','#4cc274','#e06a5a','#9a9a92'];
+function customCards(){
+  const lst=S.custom||[];
+  return `<div class="mh" style="margin:22px 0 10px"><div><h2 style="font-size:16px">Your AIs</h2><p class="sub">Any AI with an API key: your own name, avatar and instructions. Keys are encrypted on this PC.</p></div></div>`
+   +lst.map(c=>`<div class="card">${av(c.id,'lg')}<div class="info"><div class="nm">${esc(c.name)}<small>${esc((S.kinds||{})[c.kind]?.split(' (')[0]||c.kind)} · ${esc(c.model)}</small></div>
+      <div class="st">${c.has_key?'<span class="dot on"></span>Key saved':'<span class="dot half"></span>No key'}${c.base_url?` · <span style="color:var(--faint)">${esc(c.base_url.replace(/^https?:\/\//,''))}</span>`:''}</div></div>
+      <div class="btns" style="flex-direction:row"><button class="btn sm ghost" onclick="editCustom('${c.id}')">${I('edit',13)}Edit</button><button class="btn sm ghost" onclick="delCustom('${c.id}')">${I('trash',13)}</button></div></div>`).join('')
+   +`<button class="btn" onclick="editCustom()">${I('plus',14)}Add your AI</button>`;
+}
+async function delCustom(id){const c=cust(id);if(await askConfirm('Delete this AI?',`"${c.name}" and its saved key will be removed.`)){await api().custom_delete(id);S.custom=await api().custom_list();openAccounts()}}
+function editCustom(id){
+  const c=id?{...cust(id)}:{name:'',emoji:'',color:SWATCH[Math.floor(Math.random()*SWATCH.length)],kind:'openai',base_url:'https://api.openai.com/v1',model:'',system:'',avatar:''};
+  window._ce=c;
+  modal(`<div class="mh"><div><h2>${id?'Edit':'Create'} your AI</h2><p class="sub">Works with any service that gives you an API key, or with a local model.</p></div><button class="ib" onclick="closeModal()">${I('x')}</button></div>
+  <div style="display:flex;gap:16px;align-items:flex-start">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+      <div id="cePrev"></div>
+      <label class="btn sm ghost" style="cursor:pointer">${I('edit',13)}Picture<input type="file" accept="image/*" style="display:none" onchange="ceImage(this)"></label>
+      ${c.avatar?`<button class="link" onclick="_ce.avatar='';ceDraw()">Remove picture</button>`:''}
+    </div>
+    <div style="flex:1">
+      <div class="field"><label>Name</label><input id="ceName" maxlength="40" value="${esc(c.name)}" placeholder="e.g. Jarvis" oninput="_ce.name=this.value;ceDraw()"></div>
+      <div class="field" style="display:flex;gap:10px"><div style="width:90px"><label>Emoji / letter</label><input id="ceEmoji" maxlength="4" value="${esc(c.emoji||'')}" placeholder="🤖" oninput="_ce.emoji=this.value;ceDraw()"></div>
+        <div style="flex:1"><label>Color</label><div style="display:flex;gap:6px;flex-wrap:wrap">${SWATCH.map(x=>`<button style="width:26px;height:26px;border-radius:8px;background:${x};border:2px solid ${x===c.color?'#fff':'transparent'}" onclick="_ce.color='${x}';editCustomRefresh()"></button>`).join('')}</div></div></div>
+    </div>
+  </div>
+  <div class="field"><label>API</label><select id="ceKind" style="width:100%" onchange="_ce.kind=this.value;if(this.value!=='openai')_ce.base_url='';else if(!_ce.base_url)_ce.base_url='https://api.openai.com/v1';editCustomRefresh()">${Object.entries(S.kinds||{}).map(([k,v])=>`<option value="${k}" ${k===c.kind?'selected':''}>${esc(v)}</option>`).join('')}</select></div>
+  ${c.kind==='openai'?`<div class="field"><label>Server address</label><input id="ceBase" value="${esc(c.base_url||'')}" oninput="_ce.base_url=this.value"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${PRESETS.map(([n,u])=>`<button class="btn sm ghost" onclick="_ce.base_url='${u}';editCustomRefresh()">${n}</button>`).join('')}</div></div>`:''}
+  <div class="field"><label>API key ${id&&cust(id).has_key?'<span style="color:var(--faint)">(saved; leave empty to keep it)</span>':''}</label><input id="ceKey" type="password" autocomplete="off" placeholder="${c.kind==='openai'&&/localhost/.test(c.base_url||'')?'Not needed for local models':'Paste your key'}" oninput="_ce.key=this.value"></div>
+  <div class="field"><label>Model</label><div style="display:flex;gap:8px"><input id="ceModel" list="ceModels" value="${esc(c.model||'')}" placeholder="e.g. gpt-4o, claude-sonnet-…, gemini-…" oninput="_ce.model=this.value" style="flex:1"><button class="btn ghost" onclick="ceLoadModels()">${I('refresh',14)}Load list</button></div><datalist id="ceModels"></datalist></div>
+  <div class="field"><label>Personality and instructions (optional)</label><textarea id="ceSys" style="min-height:90px;font:13.5px/1.5 var(--font)" placeholder="e.g. You are a strict math teacher. Answer briefly." oninput="_ce.system=this.value">${esc(c.system||'')}</textarea></div>
+  <div class="foot"><button class="btn ghost" onclick="ceTest()">Test</button><span id="ceRes" style="font-size:12.5px;color:var(--muted);flex:1"></span><button class="btn" onclick="openAccounts()">Cancel</button><button class="btn pri" onclick="ceSave()">Save</button></div>`);
+  ceDraw();
+}
+function editCustomRefresh(){const keep={...window._ce};editCustom(keep.id);window._ce=Object.assign(window._ce,keep);ceDraw();
+  ['Name','Emoji','Base','Model','Sys'].forEach(f=>{const el=$('ce'+f);if(el){const k={Name:'name',Emoji:'emoji',Base:'base_url',Model:'model',Sys:'system'}[f];el.value=keep[k]||''}})}
+function ceDraw(){const c=window._ce,el=$('cePrev');if(!el)return;
+  el.innerHTML=c.avatar?`<span class="av" style="width:72px;height:72px;border-radius:20px;overflow:hidden;background:${esc(c.color)}"><img src="${c.avatar}" style="width:100%;height:100%;object-fit:cover"></span>`
+   :`<span class="av" style="width:72px;height:72px;border-radius:20px;background:${esc(c.color)};font-size:32px;font-weight:600">${esc(c.emoji||(c.name||'?').slice(0,1).toUpperCase())}</span>`}
+function ceImage(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
+  const cv=document.createElement('canvas');cv.width=cv.height=128;const x=cv.getContext('2d'),m=Math.min(im.width,im.height);
+  x.drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,128,128);window._ce.avatar=cv.toDataURL('image/png');ceDraw()};im.src=r.result};r.readAsDataURL(f)}
+async function ceLoadModels(){$('ceRes').textContent='Loading models…';const r=await api().custom_models(window._ce);
+  if(!r.ok){$('ceRes').textContent=r.error;return}$('ceModels').innerHTML=r.models.map(m=>`<option value="${esc(m)}">`).join('');$('ceRes').textContent=`${r.models.length} models: click the Model box to pick one`}
+async function ceTest(){$('ceRes').textContent='Testing…';const r=await api().custom_test(window._ce);$('ceRes').innerHTML=r.ok?`<span style="color:#9fdcb0">Works: ${esc(r.text)}</span>`:`<span style="color:#f1a093">${esc(r.text)}</span>`}
+async function ceSave(){const r=await api().custom_save(window._ce);if(!r.ok){$('ceRes').textContent=r.error;return}S.custom=await api().custom_list();toast('Saved. Add it to a chat with the + button.');openAccounts()}
+
 async function act(kind,k){
   const r=await api()[kind==='check'?'check_access':kind](k);
   if(r==='node')toast('Install Node.js first');else if(r===false)toast('Already running');

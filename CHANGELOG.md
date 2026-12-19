@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+- Your own AIs: Accounts → "Add your AI" (or "Create your AI" in Participants). Pick a name, a picture or an emoji with a color, the API (OpenAI-compatible: OpenAI, OpenRouter, Groq, DeepSeek, Ollama, LM Studio; Anthropic API; Google Gemini API), the key, the model ("Load list" fetches the models) and optional instructions. "Test" checks it right away.
+- Your AIs work like any other participant: in chats, Everyone and Team mode (as lead or member).
+- API keys are encrypted with Windows DPAPI, so only your Windows user on this PC can read them.
+- Limits refresh every time Accounts opens: Claude and Gemini read their /usage reports (at most every 20 s), ChatGPT sends one tiny request at most every 5 minutes.
+
 ## 0.16.0
 - App icon: three overlapping circles in the Claude, Gemini and ChatGPT colors. Used for the window, the taskbar (also when started with Python), `AIProfile.exe` (`build.bat` passes `--icon`) and inside the app.
 - Visual refresh: gradient greeting with the icon, chips showing who is in the new chat and the mode, suggestion cards, a colored glow around the message box, provider-colored names, softer cards and backgrounds.

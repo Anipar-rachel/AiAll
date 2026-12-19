@@ -1,9 +1,9 @@
-import base64, socket, json, os, re, sys, shutil, subprocess, threading, time, uuid, webbrowser, urllib.request
+import base64, socket, json, urllib.error, os, re, sys, shutil, subprocess, threading, time, uuid, webbrowser, urllib.request
 from pathlib import Path
 import webview
 import webchat
 
-VERSION = "0.16.0"
+VERSION = "0.17.0"
 REPO = "Anipar-rachel/AiAll"
 INSTANCE_PORT = 47391
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -17,6 +17,7 @@ ACCESS = DATA / "model_access.json"
 STATUS_CACHE = DATA / "status_cache.json"
 ACCOUNTS = DATA / "accounts.json"
 LIMITS = DATA / "limits.json"
+CUSTOM = DATA / "custom_ais.json"
 ACC_DIR = DATA / "accounts"
 HOME = Path.home()
 WIN = os.name == "nt"
@@ -195,6 +196,130 @@ def ts_seconds(v):
 def clean_err(text):
     lines = [l for l in (text or "").splitlines() if not NOISE.search(l)]
     return "\n".join(lines).strip()[-1800:]
+
+
+# ---------------- your own AIs (API key) ----------------
+# Keys are encrypted with Windows DPAPI: only this Windows user on this PC can decrypt them.
+
+API_KINDS = {
+    "openai": "OpenAI-compatible (OpenAI, OpenRouter, Groq, DeepSeek, Ollama, LM Studio…)",
+    "anthropic": "Anthropic API",
+    "gemini": "Google Gemini API",
+}
+
+try:
+    import ctypes as _ct
+    from ctypes import wintypes as _wt
+
+    class _BLOB(_ct.Structure):
+        _fields_ = [("cbData", _wt.DWORD), ("pbData", _ct.POINTER(_ct.c_char))]
+
+    _crypt = _ct.windll.crypt32
+    _kern = _ct.windll.kernel32
+
+    def _dpapi(data, protect):
+        src = _BLOB(len(data), _ct.cast(_ct.create_string_buffer(data, len(data)), _ct.POINTER(_ct.c_char)))
+        out = _BLOB()
+        fn = _crypt.CryptProtectData if protect else _crypt.CryptUnprotectData
+        if not fn(_ct.byref(src), None, None, None, None, 0, _ct.byref(out)):
+            raise OSError("DPAPI failed")
+        try:
+            return _ct.string_at(out.pbData, out.cbData)
+        finally:
+            _kern.LocalFree(out.pbData)
+    DPAPI = True
+except Exception:
+    DPAPI = False
+
+
+def protect_key(key):
+    if not key:
+        return ""
+    if DPAPI:
+        return "dpapi:" + base64.b64encode(_dpapi(key.encode(), True)).decode()
+    return "plain:" + base64.b64encode(key.encode()).decode()
+
+
+def unprotect_key(stored):
+    try:
+        kind, data = (stored or "").split(":", 1)
+        raw = base64.b64decode(data)
+        return (_dpapi(raw, False) if kind == "dpapi" else raw).decode()
+    except Exception:
+        return ""
+
+
+def load_custom():
+    return [c for c in (read_json(CUSTOM, []) or []) if c.get("id")]
+
+
+def custom_by_id(cid):
+    return next((c for c in load_custom() if c["id"] == cid), None)
+
+
+def is_custom(pid):
+    return str(pid).startswith("x_")
+
+
+def http_json(url, body=None, headers=None, timeout=60, method=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method or ("POST" if data else "GET"),
+                                 headers={"Content-Type": "application/json", "User-Agent": "AIProfile", **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        txt = e.read().decode("utf-8", "replace")
+        try:
+            j = json.loads(txt)
+            msg = (j.get("error") or {}).get("message") if isinstance(j.get("error"), dict) else j.get("error") or j.get("message")
+        except Exception:
+            msg = txt[:300]
+        raise RuntimeError(f"HTTP {e.code}: {msg or e.reason}")
+
+
+def custom_call(c, prompt, timeout=600, model=None):
+    key, kind, model = unprotect_key(c.get("key")), c.get("kind", "openai"), model or c.get("model", "")
+    system = c.get("system", "").strip()
+    if kind == "anthropic":
+        body = {"model": model, "max_tokens": 8192, "messages": [{"role": "user", "content": prompt}]}
+        if system:
+            body["system"] = system
+        j = http_json("https://api.anthropic.com/v1/messages", body,
+                      {"x-api-key": key, "anthropic-version": "2023-06-01"}, timeout)
+        return "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip()
+    if kind == "gemini":
+        body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}]}
+        if system:
+            body["systemInstruction"] = {"parts": [{"text": system}]}
+        j = http_json(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", body,
+                      {"x-goog-api-key": key}, timeout)
+        cands = j.get("candidates") or []
+        return "".join(p.get("text", "") for p in ((cands[0].get("content") or {}).get("parts") or [])).strip() if cands else ""
+    base = (c.get("base_url") or "https://api.openai.com/v1").rstrip("/")
+    msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
+    j = http_json(f"{base}/chat/completions", {"model": model, "messages": msgs},
+                  {"Authorization": f"Bearer {key}"} if key else {}, timeout)
+    ch = j.get("choices") or []
+    msg = (ch[0].get("message") or {}) if ch else {}
+    content = msg.get("content")
+    if isinstance(content, list):
+        content = "".join(x.get("text", "") for x in content if isinstance(x, dict))
+    return (content or "").strip()
+
+
+def custom_list_models(c):
+    key, kind = unprotect_key(c.get("key")), c.get("kind", "openai")
+    if kind == "anthropic":
+        j = http_json("https://api.anthropic.com/v1/models?limit=100", None, {"x-api-key": key, "anthropic-version": "2023-06-01"}, 20)
+        return [m["id"] for m in j.get("data", [])]
+    if kind == "gemini":
+        j = http_json("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", None, {"x-goog-api-key": key}, 20)
+        return [m["name"].split("/", 1)[-1] for m in j.get("models", [])
+                if "generateContent" in (m.get("supportedGenerationMethods") or [])]
+    base = (c.get("base_url") or "https://api.openai.com/v1").rstrip("/")
+    j = http_json(f"{base}/models", None, {"Authorization": f"Bearer {key}"} if key else {}, 20)
+    return sorted(m["id"] for m in j.get("data", []) if m.get("id"))
 
 
 # ---------------- accounts & plans ----------------
@@ -504,9 +629,14 @@ def save_chat(c):
 
 
 def clean_parts(parts):
-    out = []
+    out, customs = [], {c["id"]: c for c in load_custom()}
     for p in parts or []:
-        if p.get("provider") in PROVIDERS:
+        if p.get("provider") in customs:
+            out.append({"id": re.sub(r"\W", "", str(p.get("id") or "")) or uuid.uuid4().hex[:6], "provider": p["provider"],
+                        "model": "", "effort": "", "account": "default",
+                        "label": str(p.get("label") or customs[p["provider"]].get("name", "AI"))[:80],
+                        "parent": re.sub(r"\W", "", str(p.get("parent") or ""))})
+        elif p.get("provider") in PROVIDERS:
             out.append({"id": re.sub(r"\W", "", str(p.get("id") or "")) or uuid.uuid4().hex[:6], "provider": p["provider"],
                         "model": re.sub(r"[^\w.\-]", "", str(p.get("model") or "")),
                         "effort": re.sub(r"[^a-z]", "", str(p.get("effort") or "").lower()),
@@ -645,6 +775,15 @@ def effName(e):
 
 
 def run_provider(part, prompt, s):
+    if is_custom(part["provider"]):
+        c = custom_by_id(part["provider"])
+        if not c:
+            return "This AI was deleted. Remove it in Participants.", True, ""
+        try:
+            text = custom_call(c, prompt, int(s.get("timeout", 600)))
+            return (text, False, c.get("model", "")) if text else ("The API returned an empty answer.", True, "")
+        except Exception as e:
+            return f"**{c.get('name', 'Your AI')}** API error:\n\n```\n{str(e)[:1500]}\n```", True, ""
     pid, model, effort = part["provider"], part.get("model", "").strip(), part.get("effort", "").strip()
     acc = part.get("account") or "default"
     xe = acc_env(pid, acc)
@@ -905,6 +1044,71 @@ class Api:
         self._jobs.pop(pid if acc in ("", "default") else f"{pid}@{acc}", None)
         return True
 
+    # ----- your own AIs -----
+    def custom_list(self):
+        return [{k: v for k, v in c.items() if k != "key"} | {"has_key": bool(c.get("key"))} for c in load_custom()]
+
+    def custom_kinds(self):
+        return API_KINDS
+
+    def _custom_merge(self, data):
+        old = custom_by_id(data.get("id")) or {}
+        c = {"id": old.get("id") or "x_" + uuid.uuid4().hex[:8],
+             "name": (data.get("name") or "").strip()[:40] or "My AI",
+             "avatar": str(data.get("avatar") or "")[:200000] if str(data.get("avatar") or "").startswith("data:image/") else "",
+             "emoji": str(data.get("emoji") or "")[:4], "color": re.sub(r"[^#0-9a-fA-F]", "", str(data.get("color") or "#8b7cf6"))[:7],
+             "kind": data.get("kind") if data.get("kind") in API_KINDS else "openai",
+             "base_url": str(data.get("base_url") or "").strip()[:300], "model": str(data.get("model") or "").strip()[:120],
+             "system": str(data.get("system") or "")[:4000],
+             "key": protect_key(data["key"].strip()) if (data.get("key") or "").strip() else old.get("key", "")}
+        return c
+
+    def custom_save(self, data):
+        c = self._custom_merge(data)
+        if not c["model"]:
+            return {"ok": False, "error": "Enter a model name."}
+        lst = [x for x in load_custom() if x["id"] != c["id"]] + [c]
+        write_json(CUSTOM, lst)
+        return {"ok": True, "id": c["id"]}
+
+    def custom_delete(self, cid):
+        write_json(CUSTOM, [x for x in load_custom() if x["id"] != cid])
+        return True
+
+    def custom_test(self, data):
+        c = self._custom_merge(data)
+        try:
+            t = custom_call(c, "Reply with just: OK", 60)
+            return {"ok": bool(t), "text": t[:200] or "Empty answer"}
+        except Exception as e:
+            return {"ok": False, "text": str(e)[:400]}
+
+    def custom_models(self, data):
+        try:
+            return {"ok": True, "models": custom_list_models(self._custom_merge(data))[:300]}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:300]}
+
+    def refresh_limits(self):
+        """Called when Accounts opens: refresh every signed-in account, without spamming the CLIs."""
+        lim = read_json(LIMITS, {}) or {}
+        for pid in PROVIDERS:
+            if not which(PROVIDERS[pid]["bin"]):
+                continue
+            for a in load_accounts()[pid]:
+                acc = a["id"]
+                if acc == "default":
+                    logged = self._status.get(pid, {}).get("logged")
+                else:
+                    logged = claude_quick_logged(acc) if pid == "claude" else bool(codex_auth(acc)) if pid == "chatgpt" else False
+                if not logged:
+                    continue
+                age = time.time() - (lim.get(f"{pid}@{acc}") or {}).get("updated", 0)
+                # /usage reports are local and cheap; Codex needs a tiny request, so at most every 5 minutes
+                if age > (300 if pid == "chatgpt" else 20):
+                    self.check_limits(pid, acc)
+        return True
+
     # ----- accounts -----
     def add_account(self, pid, name):
         if pid not in MULTI:
@@ -1029,7 +1233,8 @@ class Api:
     # ----- state -----
     def state(self):
         return {"providers": self.providers(), "chats": self.chats(), "settings": read_settings(),
-                "models": self.models(), "version": VERSION, "app": self.app_info()}
+                "models": self.models(), "version": VERSION, "app": self.app_info(), "custom": self.custom_list(),
+                "kinds": API_KINDS}
 
     def app_info(self):
         return {"version": VERSION, "latest": self._app_latest, "repo": REPO,
@@ -1087,7 +1292,8 @@ class Api:
         for f in CHATS.glob("*.json"):
             c = read_json(f, None)
             if c:
-                provs = sorted({p["provider"] for p in c.get("participants") or [] if p["provider"] in PROVIDERS}, key=list(PROVIDERS).index)
+                ps = [p["provider"] for p in c.get("participants") or []]
+                provs = sorted({x for x in ps if x in PROVIDERS}, key=list(PROVIDERS).index) + sorted({x for x in ps if is_custom(x)})
                 res.append({"id": c["id"], "title": c.get("title", "Chat"), "updated": c.get("updated", 0), "providers": provs})
         return sorted(res, key=lambda x: -x["updated"])
 
