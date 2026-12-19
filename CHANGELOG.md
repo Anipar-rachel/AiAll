@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+- Claude limits now show real percentages: the Limits button reads Claude Code's own `/usage` report (current session, current week). Status-only events from normal answers no longer wipe these numbers; they show "Within limit", "Close to the limit" or "Limit reached" when no % is known.
+- Gemini limits: read from Antigravity's own `/usage` report (loaded on start and with the Limits button).
+- Participants: a separate "+" button for every account (e.g. "ChatGPT · Main", "ChatGPT · Second"), with the plan shown; the Account menu lists all accounts and marks ones that need sign-in.
+- Participant rows wrap so model names are never squeezed.
+
 ## 0.13.0
 - Several accounts per AI: add extra Claude and ChatGPT accounts in Accounts; each signs in separately (Claude Code via `CLAUDE_CONFIG_DIR`, Codex via `CODEX_HOME`, one folder per account). Gemini keeps one account (Antigravity uses the Windows credential store).
 - Each participant can use any signed-in account ("Account" in Participants); labels show the account name.

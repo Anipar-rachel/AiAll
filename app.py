@@ -3,7 +3,7 @@ from pathlib import Path
 import webview
 import webchat
 
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 REPO = "Anipar-rachel/AiAll"
 INSTANCE_PORT = 47391
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -165,6 +165,14 @@ def save_limits(key, windows):
         return
     with models_lock:
         lim = read_json(LIMITS, {}) or {}
+        old = (lim.get(key) or {}).get("windows") or []
+        if all(w.get("used") is None for w in windows) and any(w.get("used") is not None for w in old):
+            # a status-only event ("allowed") must not wipe the percentages from a /usage report
+            if any(w.get("status") == "rejected" for w in windows):
+                old = [dict(w, status="rejected") for w in old]
+            lim[key] = {"updated": (lim.get(key) or {}).get("updated", time.time()), "windows": old}
+            write_json(LIMITS, lim)
+            return
         lim[key] = {"updated": time.time(), "windows": windows}
         write_json(LIMITS, lim)
 
@@ -574,6 +582,32 @@ def codex_session_info(since, acc="default"):
     return "", []
 
 
+def parse_usage_text(text):
+    """Parse a /usage text report ("Current session  42% used  Resets 5pm" and similar) into limit windows."""
+    wins, prev = [], ""
+    for raw in (text or "").splitlines():
+        line = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", raw).strip()
+        if not line:
+            continue
+        m = re.search(r"(\d{1,3}(?:[.,]\d+)?)\s*%", line)
+        if m:
+            label = re.sub(r"[█▉▊▋▌▍▎▏░▒▓■□▇▆▅▄▃▂▁|\[\]#=\-]+", " ", line[:m.start()]).strip(" :·-")
+            label = re.sub(r"\s{2,}", " ", label) or prev or "Usage"
+            used = float(m.group(1).replace(",", "."))
+            if re.search(r"\b(left|remaining)\b", line[m.end():m.end() + 20], re.I):
+                used = 100 - used
+            wins.append({"name": label[:40], "used": round(used, 1)})
+            rest = line[m.end():]
+            r = re.search(r"(resets?.*)$", rest, re.I)
+            if r:
+                wins[-1]["resets_text"] = r.group(1).strip()[:60]
+        elif wins and re.match(r"resets?\b", line, re.I) and "resets_text" not in wins[-1]:
+            wins[-1]["resets_text"] = line[:60]
+        else:
+            prev = re.sub(r"\s{2,}", " ", line)[:40]
+    return wins[:6]
+
+
 def claude_stream(stdout):
     """Parse claude -p --output-format stream-json: final result object and rate_limit_event windows."""
     result, wins = None, {}
@@ -776,6 +810,8 @@ class Api:
             for a in load_accounts()[pid]:
                 self._refresh_status(pid, a["id"])
         self._js("window.onStatus && window.onStatus()")
+        if self._status.get("gemini", {}).get("logged"):
+            self.check_limits("gemini")
         # Claude has no list of plan models: test them once per plan (one tiny request per model)
         st = self._status.get("claude", {})
         checked = ((read_json(ACCESS, {}) or {}).get("_plans") or {}).get("claude")
@@ -895,15 +931,41 @@ class Api:
     def check_limits(self, pid, acc="default"):
         """Limits come with each answer; this sends one tiny request to refresh them."""
         key = pid if acc == "default" else f"{pid}@{acc}"
-        if pid not in MULTI or self._jobs.get(key, {}).get("state") == "running":
+        exe = which(PROVIDERS[pid]["bin"])
+        if not exe or self._jobs.get(key, {}).get("state") == "running":
             return False
         job = {"kind": "limits", "state": "running", "msg": "Checking limits…"}
         self._jobs[key] = job
 
         def work():
-            text, err, _ = run_provider({"provider": pid, "model": "", "effort": "", "label": "check", "account": acc},
-                                        "Reply with just: OK", {"timeout": 120})
-            job["state"], job["msg"] = ("error", text[:200]) if err else ("ok", "Limits updated")
+            job["state"], job["msg"] = "ok", ""
+            try:
+                if pid == "chatgpt":  # Codex reports limits with every answer
+                    text, err, _ = run_provider({"provider": pid, "model": "", "effort": "", "label": "check", "account": acc},
+                                                "Reply with just: OK", {"timeout": 120})
+                    if err:
+                        job["state"], job["msg"] = "error", text[:200]
+                else:  # Claude Code and Antigravity answer /usage themselves with a text report
+                    xe = acc_env(pid, acc)
+                    if pid == "claude":
+                        r = run([exe, "-p", "/usage", "--output-format", "stream-json", "--verbose"], 120, "", xe)
+                        res, events = claude_stream(r.stdout)
+                        wins = parse_usage_text((res or {}).get("result", "") if res else r.stdout)
+                        byname = {w["name"]: w for w in events}
+                        for w in wins:  # keep reset times from the events when the report has none
+                            ev = next((e for e in events if e["name"].split()[0].lower() in w["name"].lower()), None)
+                            if ev and not w.get("resets_text"):
+                                w["resets_at"] = ev.get("resets_at")
+                        wins = wins or list(byname.values())
+                    else:
+                        r = run([exe, "-p", "/usage"], 120, "", xe)
+                        wins = parse_usage_text(r.stdout)
+                    if wins:
+                        save_limits(f"{pid}@{acc}", wins)
+                    else:
+                        job["state"], job["msg"] = "error", "The usage report had no limits in it: " + clean_err(r.stdout or r.stderr)[:160]
+            except Exception as e:
+                job["state"], job["msg"] = "error", str(e)[:200]
             self._js("window.onStatus && window.onStatus()")
 
         threading.Thread(target=work, daemon=True).start()

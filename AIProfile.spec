@@ -5,7 +5,7 @@ a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=[],
-    datas=[('ui', 'ui')],
+    datas=[('ui', 'ui'), ('webchat_sites.json', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
