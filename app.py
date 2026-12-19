@@ -3,7 +3,7 @@ from pathlib import Path
 import webview
 import webchat
 
-VERSION = "0.14.0"
+VERSION = "0.15.0"
 REPO = "Anipar-rachel/AiAll"
 INSTANCE_PORT = 47391
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -160,7 +160,7 @@ def claude_home(acc="default"):
     return acc_dir("claude", acc) if acc and acc != "default" else HOME / ".claude"
 
 
-def save_limits(key, windows):
+def save_limits(key, windows, raw=None):
     if not windows:
         return
     with models_lock:
@@ -174,6 +174,8 @@ def save_limits(key, windows):
             write_json(LIMITS, lim)
             return
         lim[key] = {"updated": time.time(), "windows": windows}
+        if raw:
+            lim[key]["raw"] = raw[-3000:]
         write_json(LIMITS, lim)
 
 
@@ -594,8 +596,12 @@ def parse_usage_text(text):
             label = re.sub(r"[█▉▊▋▌▍▎▏░▒▓■□▇▆▅▄▃▂▁|\[\]#=\-]+", " ", line[:m.start()]).strip(" :·-")
             label = re.sub(r"\s{2,}", " ", label) or prev or "Usage"
             used = float(m.group(1).replace(",", "."))
-            if re.search(r"\b(left|remaining)\b", line[m.end():m.end() + 20], re.I):
+            ctx = (prev + " " + line).lower()
+            # "89% left", "Remaining: 89%", "quota available 89%" mean what is left, not what is used
+            if re.search(r"\b(left|remaining|remain|available|available quota)\b", ctx) and not re.search(r"\bused\b", line, re.I):
                 used = 100 - used
+            label = re.sub(r"\b(remaining|left|available|used)\b[:]?", "", label, flags=re.I).strip(" :·-")
+            label = label or prev or "Usage"
             wins.append({"name": label[:40], "used": round(used, 1)})
             rest = line[m.end():]
             r = re.search(r"(resets?.*)$", rest, re.I)
@@ -950,7 +956,8 @@ class Api:
                     if pid == "claude":
                         r = run([exe, "-p", "/usage", "--output-format", "stream-json", "--verbose"], 120, "", xe)
                         res, events = claude_stream(r.stdout)
-                        wins = parse_usage_text((res or {}).get("result", "") if res else r.stdout)
+                        raw = (res or {}).get("result", "") if res else r.stdout
+                        wins = parse_usage_text(raw)
                         byname = {w["name"]: w for w in events}
                         for w in wins:  # keep reset times from the events when the report has none
                             ev = next((e for e in events if e["name"].split()[0].lower() in w["name"].lower()), None)
@@ -959,9 +966,10 @@ class Api:
                         wins = wins or list(byname.values())
                     else:
                         r = run([exe, "-p", "/usage"], 120, "", xe)
-                        wins = parse_usage_text(r.stdout)
+                        raw = r.stdout
+                        wins = parse_usage_text(raw)
                     if wins:
-                        save_limits(f"{pid}@{acc}", wins)
+                        save_limits(f"{pid}@{acc}", wins, clean_err(raw))
                     else:
                         job["state"], job["msg"] = "error", "The usage report had no limits in it: " + clean_err(r.stdout or r.stderr)[:160]
             except Exception as e:
@@ -1113,6 +1121,11 @@ class Api:
                     return c
         return None
 
+    def _remember(self, parts, target):
+        s = read_settings()
+        s["last_participants"], s["last_target"] = parts, target
+        write_json(SETTINGS, s)
+
     def send(self, cid, text, target, parts=None):
         s = read_settings()
         with lock:
@@ -1131,6 +1144,7 @@ class Api:
             prompts = {p["id"]: build_prompt(c, p, text, int(s["history_limit"])) for p in targets}
             c["messages"].append({"role": "user", "text": text, "t": now()})
             save_chat(c)
+        self._remember(c["participants"], target)
         manual = {}
         for p in targets:
             if p.get("model") == "web" and p["provider"] == "claude":
@@ -1158,6 +1172,7 @@ class Api:
             ctx = chat_context(c, int(s["history_limit"]))
             c["messages"].append({"role": "user", "text": text, "t": now(), "team": True})
             save_chat(c)
+        self._remember(c["participants"], "team")
         threading.Thread(target=self._team, args=(c["id"], lead, kids, text, ctx, s), daemon=True).start()
         return {"ok": True, "id": c["id"], "title": c["title"], "participants": c["participants"], "lead": lead["id"]}
 

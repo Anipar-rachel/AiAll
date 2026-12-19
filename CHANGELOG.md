@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0
+- Fixed limits shown upside down when a /usage report gives what is left ("Remaining: 89%" was read as 89% used). Bars now always show the share used.
+- "Show the CLI's report" under the limit bars shows the original /usage text, to check the numbers.
+- New chats start with the same AIs and the same mode (one AI, Everyone or Team) as the last chat, without opening the participants window; the choice is remembered between app starts.
+
 ## 0.14.0
 - Claude limits now show real percentages: the Limits button reads Claude Code's own `/usage` report (current session, current week). Status-only events from normal answers no longer wipe these numbers; they show "Within limit", "Close to the limit" or "Limit reached" when no % is known.
 - Gemini limits: read from Antigravity's own `/usage` report (loaded on start and with the Limits button).

@@ -245,6 +245,7 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
 .lim .lb i{display:block;height:100%;border-radius:5px;background:var(--ok)}
 .lim .lb i.w{background:var(--warn)}.lim .lb i.b{background:var(--bad)}
 .lim .pc{text-align:right;color:#d6d5d0}
+.lim .pc::after{content:" used";color:var(--faint);font-size:10.5px}
 .lim>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lim .rs{grid-column:2/4;margin-top:-4px;font-size:11px;color:var(--faint)}
 .nolim{font-size:12px;color:var(--faint)}
@@ -360,9 +361,10 @@ window.addEventListener('pywebviewready',init);
 async function init(){
   S=await api().state();
   draft=S.settings.last_participants||[{id:'p1',provider:'claude',model:'',effort:'',label:'Claude'}];
+  target=S.settings.last_target||'';
   const h=new Date().getHours();
   $('greet').textContent=h<5?'Good night':h<12?'Good morning':h<18?'Good afternoon':'Good evening';
-  renderSide();showDraft();renderVer();
+  renderSide();chat=null;showDraft();renderVer();
   const pv=S.providers;if(!['claude','gemini','chatgpt'].some(k=>pv[k]?.logged))openAccounts();
 }
 window.onStatus=async()=>{S.providers=await api().providers();S.models=await api().models(false);try{S.app=await api().app_info();renderVer()}catch(e){};renderHeader();renderSide();if($('cards'))renderCards();if($('prows'))renderPartEditor()};
@@ -447,8 +449,11 @@ function renderHeader(){
   $('chatTitle').classList.toggle('can',!!chat);
   renderPick();
 }
-function showDraft(){cur=null;chat=null;$('chatTitle').textContent='New chat';target=defaultTarget();renderHeader();renderMsgs();renderSide();input.focus()}
-function newChat(){showDraft();openParticipants()}
+function showDraft(){
+  if(chat&&chat.participants&&chat.participants.length){draft=JSON.parse(JSON.stringify(chat.participants))}  // new chat starts with the last chat's AIs
+  const keep=target;cur=null;chat=null;$('chatTitle').textContent='New chat';
+  target=(keep==='team'&&draft.filter(p=>p.model!=='web').length>1)||keep==='all'||draft.some(p=>p.id===keep)?keep:defaultTarget();renderHeader();renderMsgs();renderSide();input.focus()}
+function newChat(){showDraft();toast('Same AIs as the last chat. Change them with the + button.')}
 async function openChat(id){const c=await api().chat(id);if(!c){refreshChats();return}cur=id;chat=c;$('chatTitle').textContent=c.title;target=defaultTarget();renderHeader();renderMsgs();renderSide()}
 function msgEl(m){
   const d=document.createElement('div');
@@ -756,11 +761,12 @@ const LSTAT={allowed:'Within limit',allowed_warning:'Close to the limit',rejecte
 function limitsHtml(L,k){
   if(!L||!L.windows||!L.windows.length)return `<div class="nolim">No data yet. Press <b>Limits</b> to load the usage report.</div>`;
   const ago=Math.round((Date.now()/1000-L.updated)/60);
+  const rawBtn=L.raw?`<div class="rs" style="margin-top:2px"><button class="link" style="font-size:11.5px" onclick="const x=this.parentNode.nextElementSibling;x.style.display=x.style.display==='none'?'block':'none'">Show the CLI's report</button></div><pre style="display:none;white-space:pre-wrap;font:11.5px/1.45 Consolas,monospace;background:#1f1f1d;border:1px solid var(--line);border-radius:8px;padding:8px;margin:4px 0 0;color:#cfcec9">${esc(L.raw)}</pre>`:'';
   const agoTxt=ago>1?` · checked ${ago<60?ago+' min':ago<1440?Math.round(ago/60)+' h':Math.round(ago/1440)+' d'} ago`:'';
   return L.windows.map(w=>{const u=w.used==null?null:Math.min(100,w.used),rej=w.status==='rejected';
     const c=rej||u>=90?'b':u>=70?'w':'',rs=w.resets_text||resetIn(w.resets_at);
     if(u==null)return `<div class="lim"><span>${esc(w.name)}</span><span style="grid-column:2/4;color:${rej?'#f1a093':w.status==='allowed_warning'?'#e8c27a':'#9fdcb0'}">${esc(LSTAT[w.status]||w.status||'—')} <span style="color:var(--faint)">· exact % comes from Limits</span></span><span class="rs">${esc(rs)}${agoTxt}</span></div>`;
-    return `<div class="lim"><span title="${esc(w.name)}">${esc(w.name)}</span><span class="lb"><i class="${c}" style="width:${u}%"></i></span><span class="pc">${Math.round(u)}%</span><span class="rs">${esc(rs)}${rej?' · limit reached':''}${agoTxt}</span></div>`}).join('');
+    return `<div class="lim"><span title="${esc(w.name)}">${esc(w.name)}</span><span class="lb"><i class="${c}" style="width:${u}%"></i></span><span class="pc">${Math.round(u)}%</span><span class="rs">${esc(rs)}${rej?' · limit reached':''}${agoTxt}</span></div>`}).join('')+rawBtn;
 }
 function accountsHtml(k,p){
   const accs=p.accounts||[];if(!p.installed)return'';
