@@ -3,7 +3,7 @@ from pathlib import Path
 import webview
 import webchat
 
-VERSION = "0.15.0"
+VERSION = "0.16.0"
 REPO = "Anipar-rachel/AiAll"
 INSTANCE_PORT = 47391
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -1380,13 +1380,35 @@ def listen_for_second_start(window):
     threading.Thread(target=loop, daemon=True).start()
 
 
+def set_window_icon(window):
+    """Use the AI Profile icon for the window and the taskbar (also when started with python)."""
+    if not WIN:
+        return
+    try:
+        import clr  # pythonnet, used by pywebview on Windows
+        from System.Drawing import Icon
+        from System import Action
+        form = window.native
+        ico = Icon(str(BASE / "ui" / "icon.ico"))
+        form.Invoke(Action(lambda: setattr(form, "Icon", ico)))
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
     if already_running():
         sys.exit(0)
+    if WIN:
+        try:  # own taskbar group, so Windows shows our icon instead of Python's
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AIProfile.App")
+        except Exception:
+            pass
     init_files()
     api = Api()
     w = webview.create_window(f"AI Profile {VERSION}", str(BASE / "ui" / "index.html"), js_api=api,
                               width=1280, height=820, min_size=(900, 600), background_color="#1f1e1d")
     api._window = w
+    w.events.shown += lambda: set_window_icon(w)
     listen_for_second_start(w)
     webview.start()

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0
+- App icon: three overlapping circles in the Claude, Gemini and ChatGPT colors. Used for the window, the taskbar (also when started with Python), `AIProfile.exe` (`build.bat` passes `--icon`) and inside the app.
+- Visual refresh: gradient greeting with the icon, chips showing who is in the new chat and the mode, suggestion cards, a colored glow around the message box, provider-colored names, softer cards and backgrounds.
+- Gemini stays with one account: Google allows the official agy CLI as a subprocess only with a single personal account and not with tools that cycle several AI Pro accounts.
+
 ## 0.15.0
 - Fixed limits shown upside down when a /usage report gives what is left ("Remaining: 89%" was read as 89% used). Bars now always show the share used.
 - "Show the CLI's report" under the limit bars shows the original /usage text, to check the numbers.

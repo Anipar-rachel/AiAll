@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>AI Profile</title>
+<link rel="icon" href="icon.png">
 <link rel="stylesheet" href="katex/katex.min.css">
 <script src="katex/katex.min.js"></script>
 <style>
@@ -217,6 +218,7 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
 .msg.team details{border:1px solid var(--line);border-radius:10px;background:#2a2a27}
 .msg.team summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:7px;padding:6px 10px;font-size:12.5px;color:#cfcec9}
 .msg.team summary::-webkit-details-marker{display:none}
+.msg.team summary b{white-space:nowrap}.msg.team summary .pv{flex:1;min-width:0}
 .msg.team summary .k{margin-left:auto;font-size:11.5px;color:var(--faint)}
 .msg.team summary .pv{color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px}
 .msg.team .md{padding:4px 12px 10px;font-size:13.5px}
@@ -256,11 +258,53 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
 .prow select.ac{flex:0 0 140px}
 .addbtn:disabled{cursor:default}
 #toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%);background:#3a3a37;border:1px solid var(--line2);padding:10px 18px;border-radius:12px;display:none;z-index:40;box-shadow:0 8px 24px #0006;font-size:13.5px}
+
+/* ---------- v0.16 visual refresh ---------- */
+:root{--grad:linear-gradient(100deg,#e8957a,#8fb0ff 55%,#5fd0ac)}
+body{background:#22211f}
+#side{background:linear-gradient(180deg,#1d1c1b,#1a1918);border-right:1px solid #2b2a27}
+.logo-img{width:30px;height:30px;border-radius:9px;box-shadow:0 2px 10px #0006}
+.brand b{font-size:16.5px;letter-spacing:.1px}
+.nav{border-radius:11px}
+.nav.primary{background:#262523;border:1px solid #33322f;margin:4px 8px 8px;padding:9px 10px}
+.nav.primary:hover{background:#2d2c29;border-color:#3d3c38}
+.ci{border-radius:10px}
+.ci.active{background:linear-gradient(90deg,#33302c,#2a2927);box-shadow:inset 2px 0 0 #e8957a}
+#acct{gap:6px;flex-wrap:wrap}
+.pill{background:#24231f;border:1px solid #302f2b}
+main{background:radial-gradient(1200px 500px at 50% -180px,#2f2b33 0%,transparent 60%),radial-gradient(900px 400px at 85% 110%,#1f2c2a55 0%,transparent 60%),var(--bg)}
+#top{background:transparent}
+#welcome .hero{width:68px;height:68px;border-radius:20px;margin:0 auto 18px;display:block;box-shadow:0 10px 40px #0007,0 0 60px #8fb0ff22}
+#welcome h1{font-size:34px;font-weight:600;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-.5px}
+#welcome p{font-size:14.5px}
+#crew{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+#crew button{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;border-radius:20px;background:#2a2927;border:1px solid #393834;font-size:13px;color:#dcdbd6}
+#crew button:hover{border-color:#4d4c47;background:#302f2c}
+#crew .mode{padding:5px 12px;color:var(--muted)}
+#composer{background:linear-gradient(#2d2d2a,#2d2d2a) padding-box,linear-gradient(100deg,#4a4844,#3c3b38) border-box;border:1px solid transparent;border-radius:24px;box-shadow:0 10px 30px #0004}
+#composer:focus-within{background:linear-gradient(#2e2e2b,#2e2e2b) padding-box,linear-gradient(100deg,#d97757aa,#4f8ff7aa,#10a37faa) border-box;box-shadow:0 0 0 4px #8fb0ff12,0 12px 34px #0005}
+#send{background:linear-gradient(135deg,#e48a6c,#d46a4a);box-shadow:0 4px 14px #d9775744}
+#send:hover{background:linear-gradient(135deg,#ee9878,#dd7656)}
+.crow .ib{border-color:#3d3c38;background:#2a2a27}
+.sugs{display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:760px;margin:18px auto 0}
+#body.empty .sugs{display:grid}
+.sug{flex-direction:row;align-items:center;gap:10px;padding:12px;border-radius:14px;background:#282725;border:1px solid #353431;text-align:left}
+.sug:hover{background:#2e2d2a;border-color:#4a4945;transform:translateY(-1px)}
+.sug b{display:block;font-size:13.5px;font-weight:600;color:var(--text)}
+.sug small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.si{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+.sug .si svg{color:var(--c)}
+.msg.ai .who b{font-size:14px}
+.msg.ai .who .nm-claude{color:#f0a58a}.msg.ai .who .nm-gemini{color:#9dbcff}.msg.ai .who .nm-chatgpt{color:#7fd8bb}
+.msg.user .bubble{background:linear-gradient(180deg,#3a3936,#33322f);border:1px solid #42413d;box-shadow:0 2px 10px #0003}
+.box{background:linear-gradient(180deg,#2c2c29,#272724);border-color:#43423e}
+.card{background:#2b2b28;border-color:#3a3936}
+#who{background:#2a2927cc;backdrop-filter:blur(6px)}
 </style>
 </head>
 <body>
 <aside id="side">
-  <div class="brand"><span class="logo"><i></i></span><b>AI Profile</b><button class="ib" title="Hide sidebar" onclick="toggleSide()" data-i="panel"></button></div>
+  <div class="brand"><img class="logo-img" src="icon.png" alt=""><b>AI Profile</b><button class="ib" title="Hide sidebar" onclick="toggleSide()" data-i="panel"></button></div>
   <button class="nav primary" onclick="newChat()"><span class="pi" data-i="plus" data-s="15"></span>New chat</button>
   <button class="nav" onclick="openMemory()"><span data-i="memory"></span>Shared memory</button>
   <button class="nav" onclick="openAccounts()"><span data-i="users"></span>Accounts</button>
@@ -280,7 +324,7 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
   </div>
   <div id="body" class="empty">
     <div id="scroll"><div id="messages"></div></div>
-    <div id="welcome"><div class="logo big"><i></i></div><h1 id="greet"></h1><p>Claude, Gemini and ChatGPT in one chat. Every AI sees what the others said.</p></div>
+    <div id="welcome"><img class="hero" src="icon.png" alt=""><h1 id="greet"></h1><p>Claude, Gemini and ChatGPT in one chat. Every AI sees what the others said.</p><div id="crew"></div></div>
     <div id="cwrap">
       <div id="composer">
         <textarea id="input" rows="1" placeholder="Message your AIs…"></textarea>
@@ -294,10 +338,10 @@ optgroup{background:#262624;color:var(--muted);font-style:normal}option{backgrou
       </div>
       <div class="hint">AI can make mistakes. Shift+Enter for a new line.</div>
       <div class="sugs">
-        <button class="sug" onclick="suggest('Explain this simply: ')"><span data-i="bulb" data-s="15"></span>Explain something</button>
-        <button class="sug" onclick="suggest('Review my code and find bugs:\n')"><span data-i="code" data-s="15"></span>Review code</button>
-        <button class="sug" onclick="suggest('Give me 10 ideas for ')"><span data-i="spark" data-s="15"></span>Brainstorm</button>
-        <button class="sug" onclick="suggest('Each of you: answer independently, then point out where you disagree. Question: ')"><span data-i="scale" data-s="15"></span>Compare answers</button>
+        <button class="sug" onclick="suggest('Explain this simply: ')"><span class="si" style="--c:var(--claude)" data-i="bulb" data-s="16"></span><span><b>Explain</b><small>Make a topic simple</small></span></button>
+        <button class="sug" onclick="suggest('Review my code and find bugs:\n')"><span class="si" style="--c:var(--gemini)" data-i="code" data-s="16"></span><span><b>Review code</b><small>Find bugs and fixes</small></span></button>
+        <button class="sug" onclick="suggest('Give me 10 ideas for ')"><span class="si" style="--c:var(--chatgpt)" data-i="spark" data-s="16"></span><span><b>Brainstorm</b><small>Ideas from every AI</small></span></button>
+        <button class="sug" onclick="setTarget(parts().filter(p=>p.model!=='web').length>1?'all':target);suggest('Each of you: answer independently, then point out where you disagree. Question: ')"><span class="si" style="--c:var(--all)" data-i="scale" data-s="16"></span><span><b>Compare</b><small>See where they disagree</small></span></button>
       </div>
     </div>
   </div>
@@ -443,8 +487,13 @@ function renameCurrent(){if(chat)renameChat(chat.id,chat.title)}
 
 /* ---------- chat ---------- */
 function defaultTarget(){const ps=parts();return ps.length>1?'all':(ps[0]?.id||'all')}
+function renderCrew(){
+  const el=$('crew');if(!el)return;const ps=parts();
+  const mode=target==='team'?'Team mode':target==='all'?'Everyone answers':'';
+  el.innerHTML=ps.map(p=>`<button onclick="openParticipants()" title="Change AIs">${av(p.provider,'sm')}${esc(p.label)}</button>`).join('')+(mode?`<button class="mode" onclick="toggleMenu({stopPropagation(){},type:'x'})">${mode}</button>`:'');
+}
 function renderHeader(){
-  const ps=parts();
+  const ps=parts();renderCrew();
   $('who').innerHTML=`<span class="stack">${ps.slice(0,5).map(p=>av(p.provider,'sm')).join('')}</span>${ps.length===1?esc(ps[0].label):ps.length+' AIs'}${I('down',14)}`;
   $('chatTitle').classList.toggle('can',!!chat);
   renderPick();
@@ -464,7 +513,7 @@ function msgEl(m){
   d.className='msg ai';
   const others=parts().filter(p=>p.id!==m.pid).slice(0,3);
   const body=m.error?`<div class="err-box"><div class="md">${md(m.text)}</div></div>`:`<div class="md">${md(m.text)}</div>`;
-  d.innerHTML=`<div class="who">${av(m.provider)}<b>${esc(m.label||NAME[m.provider]||'AI')}</b>${m.effort?`<span class="tag">${effName(m.effort)}</span>`:''}${m.manual?'<span class="tag">Web</span>':''}${m.team?`<span class="tag" style="color:#d6c2ff;border-color:#57476d;background:#2f2a38">Team · ${m.calls||0} requests</span>`:''}${m.served?servedTag(m):''}<span class="tm">${m.t?m.t.slice(11):''}</span></div>${body}
+  d.innerHTML=`<div class="who">${av(m.provider)}<b class="nm-${m.provider}">${esc(m.label||NAME[m.provider]||'AI')}</b>${m.effort?`<span class="tag">${effName(m.effort)}</span>`:''}${m.manual?'<span class="tag">Web</span>':''}${m.team?`<span class="tag" style="color:#d6c2ff;border-color:#57476d;background:#2f2a38">Team · ${m.calls||0} requests</span>`:''}${m.served?servedTag(m):''}<span class="tm">${m.t?m.t.slice(11):''}</span></div>${body}
   <div class="bar"><button data-a="copy">${I('copy',14)}Copy</button>${others.map(p=>`<button data-a="ask" data-p="${esc(p.id)}">${I('reply',14)}Ask ${esc(p.label)}</button>`).join('')}</div>`;
   d.querySelector('[data-a=copy]').onclick=()=>copy(m.text);
   d.querySelectorAll('[data-a=ask]').forEach(b=>b.onclick=()=>{setTarget(b.dataset.p);suggest(`What do you think about ${m.label}'s answer above? Do you agree? Improve or correct it.`)});
@@ -572,7 +621,7 @@ function renderPick(){
   $('pick').innerHTML=p?`${av(p.provider,'sm')}${esc(p.label)}${p.effort?`<span class="eff">· ${effName(p.effort)}</span>`:''}${I('down',14)}`
     :`${av('all','sm')}Everyone${I('down',14)}`;
 }
-function setTarget(t){target=t;renderPick()}
+function setTarget(t){target=t;renderPick();renderCrew()}
 function toggleMenu(e){
   e&&e.stopPropagation();const m=$('menu');
   if(m.style.display==='block'&&e&&e.type==='click'&&e.currentTarget===$('pick')){m.style.display='none';return}
